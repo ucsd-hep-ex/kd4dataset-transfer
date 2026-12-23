@@ -1,0 +1,94 @@
+# kd4dataset-transfer
+
+Distill a Particle Transformer that sees all 17 particle features (kinematics, particle ID, track
+displacement) into a student that sees only the 7 kinematic ones, on JetClass, so the student transfers to
+datasets without the extra features (TopLandscape, QuarkGluon). Project page: Notion, "Knowledge
+Distillation for Dataset Transfer".
+
+## State (update this section when it changes)
+
+- 2026-12-23: kit rebuilt from scratch on upstream weaver; unit tests and the synthetic end-to-end check pass.
+- The 2025 KD results (student stuck at 0.70 for every temperature and weight) are explained and must not be
+  cited as evidence about KD. See "What went wrong in 2025".
+- No GPU run of the new kit yet. Next: `sanity` group, then `kd10m`. Decision rules are in `results/prereg/`.
+- Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
+
+## Layout
+
+- `networks/kd_part.py`: the only network file for KD and its baseline. Options are documented at its top.
+- `networks/example_ParticleTransformer.py`: upstream ParT network, unchanged, for reference runs.
+- `configs/data/JetClass_{full,kin}.yaml`: upstream data configs, unchanged. KD runs always use `full`;
+  the student picks its features by name.
+- `kd4dataset_transfer/registry.py`: every run. `runs.py`: command builder and Kubernetes manifests.
+  `metrics.py`: accuracy, AUC, rejections from prediction files. `synth.py`: synthetic JetClass-like files.
+- `scripts/check.sh`: unit tests plus an end-to-end weaver run on synthetic data (about 5 minutes, CPU).
+- `scripts/pilot_cached_kd.py`, `scripts/trim_root.py`: CPU pilot with cached teacher logits.
+- `results/prereg/`: decision rules written before runs. `results/`: findings and small result tables.
+- `kube/`: the 2024 pod and volume manifests (kept for reference).
+
+## Commands
+
+```bash
+uv sync --extra dev
+scripts/check.sh                                              # before every launch and after every change
+uv run python -m kd4dataset_transfer.runs list
+uv run python -m kd4dataset_transfer.runs cmd sanity-dw0-s1
+uv run python -m kd4dataset_transfer.runs manifest sanity --out queue/ --gpu gpu
+uv run python tests/update_snapshot.py                        # after adding runs to the registry
+```
+
+## Rules
+
+- A run is its registry entry. Never edit a launched run; add a new id. `tests/test_metrics_and_runs.py`
+  fails if a registered command changes.
+- Every comparison is paired: same `seed`, same data config, same loop; arms differ only in
+  `distill_weight` and `temp`. The baseline of a KD run is the `distill_weight=0` run through `kd_part.py`.
+- Write the decision rule in `results/prereg/` before launching. Report exploratory arms as exploratory.
+- Numbers come from `metrics.json` (rescored from `pred.root`) or from a named log line, never from memory.
+- Every option of `kd_part.py` has a test. Add the test with the option.
+- A KD run must log `Teacher: ... tensors loaded strictly` and `KD step ...: teacher_acc=` near 0.86.
+  The run aborts by itself if teacher accuracy is below 0.5 after 200 steps; do not lower that guard on
+  real data.
+- Kubernetes objects are named `zz-kd4dt-*`. Logs and outputs go to the volume, because finished jobs
+  disappear after a day.
+- No keys or tokens in the repository, in manifests or in chat.
+
+## Compute (NRP Nautilus)
+
+- Volume `kd4dt-vol`, mounted at `/kd4dt-vol`; readable from outside at https://kd4dt-vol.nrp-nautilus.io/
+  (directory listings and files, read-only). This is how to read logs without kubectl.
+- Image `gitlab-registry.nrp-nautilus.io/jmduarte/hbb_interaction_network:latest`; the job script installs
+  `weaver-core` from PyPI. The 2024 pod manifest (`kube/kd-pod.yml`) allowed single RTX 3090, 4090 or A10
+  cards.
+- Data: `/kd4dt-vol/JetClass/Pythia/{train_100M,val_5M,test_20M}` (100k jets per file, one class per file).
+- Teacher: `/kd4dt-vol/AlexTestScripts/particle_transformer/training/JetClass/Pythia/full/ParT/20250217-025221_example_ParticleTransformer_ranger_lr0.001_batch512/net_best_epoch_state.pt`
+  (0.8588 accuracy on 100k validation jets when loaded strictly).
+- New outputs: `/kd4dt-vol/zz-kd4dt/runs/<run id>/` with `train.log`, `weaver.log`, `pred.root`,
+  `metrics.json`, `run_meta.json` and a copy of the code that ran.
+- A manifest is a ConfigMap with the code plus a Job, so a launch does not depend on the repository being
+  pushed. `--gpu` picks the resource: `a100`, `a40`, `rtxa6000` or `gpu` (generic, restricted to those three
+  card types).
+- 2025 throughput: 1,400 to 1,600 jets/s for the small KD student with one data worker and one CPU. New
+  manifests ask for 8 CPUs and 6 workers; check the `avg. speed` log line in the first minutes of a run.
+- Launch from a machine with kubectl: `kubectl apply -f queue/<file>.yaml`. Files in `queue/` are named
+  after their job, so a queue runner that applies manifests in name order works unchanged.
+
+## What went wrong in 2025 (all confirmed in the logs on the volume)
+
+1. The teacher never loaded. Its weights were loaded with `strict=False` under a wrapper that prefixed every
+   key with `teacher_model.`; the log of every KD run lists 229 missing keys. Logged teacher validation
+   accuracy: 0.10, AUC 0.511.
+2. The loss was not a KL divergence: `KLDivLoss` was called with probabilities where it expects
+   log-probabilities and with the arguments swapped, which gives the negative training losses in the logs
+   (about -21.47 at T=10).
+3. The student was not the reference model: 3 layers, 1 class-attention layer, no pair embedding
+   (0.93M parameters against 2.14M). That alone explains 0.70 against 0.7455, including at
+   `distill_weight=0`, which was plain cross-entropy on the small student.
+4. The adapter that fed the teacher from kinematics-only input put `part_deta` and `part_dphi` in the
+   `part_charge` and `part_isChargedHadron` slots.
+5. PFN through the KD path: a PFN checkpoint was given as the weights of a ParT teacher (229 missing keys),
+   the student saw all 17 features, and the run used lr 2e-2 where the PFN baseline used 5e-3; the loss
+   went to NaN during epoch 11.
+
+`kd_part.py` closes each of these: strict loading, a tested loss, the reference student, features selected
+by name, and a teacher-accuracy guard.

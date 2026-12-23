@@ -213,6 +213,14 @@ def get_model(data_config, **kwargs):
     return model, _model_info(data_config)
 
 
+def kd_terms(logits, teacher_logits, label, temp):
+    """Cross-entropy on the labels and T^2 * KL(teacher || student) at temperature `temp`, both batch means."""
+    ce = F.cross_entropy(logits, label)
+    kd = F.kl_div(F.log_softmax(logits.float() / temp, dim=1), F.softmax(teacher_logits.float() / temp, dim=1),
+                  reduction='batchmean') * (temp * temp)
+    return ce, kd
+
+
 def get_loss(data_config, **kwargs):
     own, _ = _split_options(kwargs)
     dw, temp = float(own['distill_weight']), float(own['temp'])
@@ -220,17 +228,15 @@ def get_loss(data_config, **kwargs):
     stats = {'n': 0, 'ce': 0.0, 'kd': 0.0, 'teacher_acc': 0.0, 'agree': 0.0, 'seen': 0}
 
     def kd_loss_fn(logits, label):
-        ce = F.cross_entropy(logits, label)
         model = _STATE.get('model')
         if dw == 0 or model is None or not model.training:
-            return ce
+            return F.cross_entropy(logits, label)
         t = model.__dict__['_teacher_logits']
         model.__dict__['_teacher_logits'] = None
         if t is None or t.shape != logits.shape:
             raise RuntimeError('no teacher logits for this batch; kd_part.py needs one model replica per process '
                                '(single GPU or DDP, not nn.DataParallel or --compile)')
-        kd = F.kl_div(F.log_softmax(logits.float() / temp, dim=1), F.softmax(t / temp, dim=1),
-                      reduction='batchmean') * (temp * temp)
+        ce, kd = kd_terms(logits, t, label, temp)
 
         with torch.no_grad():
             stats['n'] += 1

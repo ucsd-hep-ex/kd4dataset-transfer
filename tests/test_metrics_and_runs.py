@@ -45,7 +45,11 @@ def test_manifest_carries_the_code_and_follows_the_naming_rule():
     container = job['spec']['template']['spec']['containers'][0]
     assert container['resources']['limits']['nvidia.com/a100'] == 1
     assert run.out_dir(runs.NRP) in container['args'][0] and 'metrics.json' in container['args'][0]
-    assert runs.manifest(run, gpu='gpu')[1]['spec']['template']['spec']['containers'][0]['resources']['limits']['nvidia.com/gpu'] == 1
+    assert 'affinity' not in job['spec']['template']['spec']
+    generic = runs.manifest(run, gpu='gpu')[1]['spec']['template']['spec']
+    assert generic['containers'][0]['resources']['limits']['nvidia.com/gpu'] == 1
+    terms = generic['affinity']['nodeAffinity']['requiredDuringSchedulingIgnoredDuringExecution']['nodeSelectorTerms']
+    assert terms[0]['matchExpressions'][0]['values'] == runs.GENERIC_GPU_PRODUCTS
 
 
 def test_commands_of_registered_runs_never_change():

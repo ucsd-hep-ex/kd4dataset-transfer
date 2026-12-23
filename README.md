@@ -1,61 +1,38 @@
 # kd4dataset-transfer
 
-<a target="_blank" href="https://cookiecutter-data-science.drivendata.org/">
-    <img src="https://img.shields.io/badge/CCDS-Project%20template-328F97?logo=cookiecutter" />
-</a>
+Knowledge distillation across input feature sets: a Particle Transformer trained on all JetClass particle
+features (kinematics, particle ID, track displacement) teaches a student that sees only the kinematic ones,
+so that the student transfers to datasets that lack the extra features.
 
-A novel approach leveraging knowledge distillation to resolve input feature mismatches between different datasets, thereby reducing performance gaps in transferring foundation models between datasets with different input features within HEP.
+## Quick start
 
-## Project Organization
-
-```
-├── LICENSE            <- Open-source license if one is chosen
-├── Makefile           <- Makefile with convenience commands like `make data` or `make train`
-├── README.md          <- The top-level README for developers using this project.
-├── data
-│   ├── external       <- Data from third party sources.
-│   ├── interim        <- Intermediate data that has been transformed.
-│   ├── processed      <- The final, canonical data sets for modeling.
-│   └── raw            <- The original, immutable data dump.
-│
-├── docs               <- A default mkdocs project; see www.mkdocs.org for details
-│
-├── models             <- Trained and serialized models, model predictions, or model summaries
-│
-├── notebooks          <- Jupyter notebooks. Naming convention is a number (for ordering),
-│                         the creator's initials, and a short `-` delimited description, e.g.
-│                         `1.0-jqp-initial-data-exploration`.
-│
-├── pyproject.toml     <- Project configuration file with package metadata for 
-│                         kd4dataset_transfer and configuration for tools like black
-│
-├── references         <- Data dictionaries, manuals, and all other explanatory materials.
-│
-├── reports            <- Generated analysis as HTML, PDF, LaTeX, etc.
-│   └── figures        <- Generated graphics and figures to be used in reporting
-│
-├── requirements.txt   <- The requirements file for reproducing the analysis environment, e.g.
-│                         generated with `pip freeze > requirements.txt`
-│
-├── setup.cfg          <- Configuration file for flake8
-│
-└── kd4dataset_transfer   <- Source code for use in this project.
-    │
-    ├── __init__.py             <- Makes kd4dataset_transfer a Python module
-    │
-    ├── config.py               <- Store useful variables and configuration
-    │
-    ├── dataset.py              <- Scripts to download or generate data
-    │
-    ├── features.py             <- Code to create features for modeling
-    │
-    ├── modeling                
-    │   ├── __init__.py 
-    │   ├── predict.py          <- Code to run model inference with trained models          
-    │   └── train.py            <- Code to train models
-    │
-    └── plots.py                <- Code to create visualizations
+```bash
+uv sync --extra dev
+scripts/check.sh          # unit tests, then weaver end to end on synthetic data (about 5 minutes on CPU)
 ```
 
---------
+A run is an entry in `kd4dataset_transfer/registry.py`:
 
+```bash
+uv run python -m kd4dataset_transfer.runs list                              # all runs
+uv run python -m kd4dataset_transfer.runs cmd sanity-dw0-s1                 # the exact weaver command
+uv run python -m kd4dataset_transfer.runs manifest sanity --out queue/      # Kubernetes manifests
+kubectl apply -f queue/zz-kd4dt-sanity-dw0-s1.yaml
+```
+
+Outputs of a run land in `/kd4dt-vol/zz-kd4dt/runs/<run id>/` on the project volume and are readable at
+https://kd4dt-vol.nrp-nautilus.io/zz-kd4dt/runs/.
+
+## How the distillation works
+
+`networks/kd_part.py` runs on unmodified `weaver-core`. The baseline and the KD arm use the same training
+loop and the same data config (`configs/data/JetClass_full.yaml`); they differ only in
+`--network-option distill_weight`. The student selects its 7 features by name, so its checkpoints are
+interchangeable with the reference kinematics-only ParT. The teacher is loaded strictly, frozen, and its
+accuracy on training batches is logged and checked.
+
+## Where things are
+
+`CLAUDE.md` has the layout, the rules for runs and the compute setup. `results/findings.md` has what is
+known so far, including why the 2025 KD runs did not test distillation. `results/prereg/` has the decision
+rules for runs, written before they start.

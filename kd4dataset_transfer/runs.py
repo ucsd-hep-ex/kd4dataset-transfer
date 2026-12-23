@@ -133,6 +133,8 @@ python "$OUT/code/metrics.py" "$OUT"/pred*.root --json "$OUT/metrics.json" | tee
 '''
 
 GPU_RESOURCES = {'a100': 'nvidia.com/a100', 'a40': 'nvidia.com/a40', 'rtxa6000': 'nvidia.com/rtxa6000', 'gpu': 'nvidia.com/gpu'}
+# `nvidia.com/gpu` is any card; keep to the types kube/kd-pod.yml allowed, so throughput is comparable across runs
+GENERIC_GPU_PRODUCTS = ['NVIDIA-GeForce-RTX-3090', 'NVIDIA-A10', 'NVIDIA-GeForce-RTX-4090']
 
 
 def code_bundle():
@@ -174,6 +176,10 @@ def manifest(run, site=NRP, gpu='a100', image='gitlab-registry.nrp-nautilus.io/j
             }},
         },
     }
+    if gpu == 'gpu':
+        job['spec']['template']['spec']['affinity'] = {'nodeAffinity': {'requiredDuringSchedulingIgnoredDuringExecution': {
+            'nodeSelectorTerms': [{'matchExpressions': [
+                {'key': 'nvidia.com/gpu.product', 'operator': 'In', 'values': list(GENERIC_GPU_PRODUCTS)}]}]}}}
     return [configmap, job]
 
 

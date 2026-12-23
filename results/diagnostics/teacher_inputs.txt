@@ -1,0 +1,3 @@
+teacher accuracy, all features:                    0.8579  (20000 jets)
+teacher accuracy, 2025 adapter layout:             0.0767  (20000 jets)
+teacher accuracy, kinematics in place, rest zero:  0.0683  (20000 jets)

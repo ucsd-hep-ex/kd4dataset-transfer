@@ -1,1 +1,1 @@
-from kd4dataset_transfer import config  # noqa: F401
+"""Knowledge distillation across input feature sets for jet foundation models."""

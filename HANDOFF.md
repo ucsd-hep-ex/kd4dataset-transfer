@@ -27,12 +27,15 @@ Not done:
 - Nothing has run on a GPU, so AMP, the teacher under autocast and multi-worker data loading are covered
   by reading the code only. The smoke run in Step 2 is the first real test of them.
 - Nothing is pushed. The branch exists only in the bundle (Step 0).
-- The Notion page was not updated. No wandb logging is wired in; logs and metrics go to the volume.
+- The Notion page was not updated, and the owner wants it left as it is.
+- No wandb logging is wired in; logs and metrics go to the volume.
 
 ## Step 0: get the code and check it locally (10 minutes)
 
-The branch `claude/kd-infra` is not on GitHub, because the cloud session was not allowed to push. It
-comes as `kd-infra.bundle` (base commit `2bac2dd`, the head of `main`).
+The branch `claude/kd-infra` is not on GitHub, because the cloud session was not allowed to push (the
+Claude GitHub App has no access to the `ucsd-hep-ex` organization). It comes as `kd-infra.bundle` (base
+commit `2bac2dd`, the head of `main`). If the branch is on GitHub by the time you read this, check it out
+and skip the bundle.
 
 ```bash
 git clone https://github.com/ucsd-hep-ex/kd4dataset-transfer.git
@@ -82,11 +85,16 @@ kubectl apply --dry-run=server -f queue/zz-kd4dt-smoke-kd-s1.yaml
 Things the cloud session could not check and you should:
 
 - The namespace. The manifests carry none and use the current context, like the 2024 files in `kube/`.
-- The GPU resource. `--gpu gpu` asks for `nvidia.com/gpu` restricted to RTX 3090, A10 and RTX 4090 (what
-  `kube/kd-pod.yml` allowed). `--gpu a100` asks for `nvidia.com/a100`. Ask the owner which to use and
-  what the cap on concurrent GPUs is; until told, keep to 4 at a time, pending pods included.
+- The GPU resource names. `--gpu gpu` asks for `nvidia.com/gpu` restricted to RTX 3090, A10 and RTX 4090
+  (what `kube/kd-pod.yml` allowed; the list is `GENERIC_GPU_PRODUCTS` in `runs.py`). `--gpu a100` asks for
+  `nvidia.com/a100`. Check that both names still exist on the cluster.
 - Memory. Jobs request 32Gi with 8 CPUs and 6 data workers. That is sized for runs on up to 10M jets.
   A run on all 100M jets loads about ten times more per fetch; the 2025 jobs asked for 80Gi.
+
+GPU limit, set by the owner on 2026-12-23: at most 2 A100s at a time, and no limit on other GPU types.
+Count pending A100 pods toward the 2, as in the owner's other project. Suggested use: render with
+`--gpu gpu` by default, so every run of a paired comparison lands on the same card types, and spend the
+two A100s on a whole pair at a time (for example the two `sanity` runs).
 
 ## Step 2: smoke run (one GPU, minutes)
 
@@ -150,7 +158,8 @@ student. If the gate fails, stop and find out why before any KD run.
 uv run python -m kd4dataset_transfer.runs manifest kd1m --out queue/ --gpu gpu
 ```
 
-Apply the ten manifests within the GPU cap, both arms of a seed together. Then:
+Apply the ten manifests, both arms of a seed together. Generic GPUs have no limit; if you render with
+`--gpu a100`, run one pair at a time. Then:
 
 ```bash
 uv run python -m kd4dataset_transfer.runs results kd1m --save results/kd1m.json
@@ -193,13 +202,15 @@ name order under a GPU cap. Files here are named after their job (`zz-kd4dt-<run
 and one Job per file. The cloud session never saw that script, so check two things before using it: which
 GPU resource name it counts, and whether it expects a job-name prefix other than `zz-kd4dt-`.
 
+## Decisions made by the owner (2026-12-23)
+
+- GPUs: at most 2 A100s at a time; no limit on other GPU types.
+- Notion: leave the project page as it is. Do not edit it.
+
 ## Open decisions for the owner
 
-1. GPU type and the cap on concurrent GPUs for this project.
-2. wandb: not wired in. If wanted, the key must come from a cluster secret, never from a manifest.
-3. Whether to update the Notion page with the diagnosis (its status callout still says the `DW=0`
-   question is open; it is answered in `results/findings.md`).
-4. Whether the aim is a paper claim. That needs 5 seeds per comparison and the transfer test on
+1. wandb: not wired in. If wanted, the key must come from a cluster secret, never from a manifest.
+2. Whether the aim is a paper claim. That needs 5 seeds per comparison and the transfer test on
    TopLandscape, which is not registered yet.
 
 ## Pilot result (CPU, small PFN student, real jets)

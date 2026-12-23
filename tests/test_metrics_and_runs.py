@@ -1,5 +1,7 @@
 import json
 import os
+import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -62,3 +64,47 @@ def test_commands_of_registered_runs_never_change():
     assert not changed, 'command changed for %s' % changed
     assert not removed, 'runs removed from the registry: %s' % removed
     assert not missing, 'new runs not in the snapshot (run tests/update_snapshot.py): %s' % missing
+
+
+def test_command_line(tmp_path):
+    def cli(*args):
+        out = subprocess.run([sys.executable, '-m', 'kd4dataset_transfer.runs', *args], capture_output=True, text=True,
+                             cwd=runs.REPO)
+        assert out.returncode == 0, out.stderr[-2000:]
+        return out.stdout
+    listed = [line.split()[0] for line in cli('list').splitlines()]
+    assert listed == list(runs.RUNS)
+    assert cli('cmd', 'smoke-kd-s1').startswith('weaver --data-train')
+    import yaml
+    paths = cli('manifest', 'smoke', '--out', str(tmp_path), '--gpu', 'gpu').split()
+    assert [os.path.basename(p) for p in paths] == ['zz-kd4dt-smoke-kd-s1.yaml']
+    configmap, job = list(yaml.safe_load_all(open(paths[0])))
+    assert configmap['kind'] == 'ConfigMap' and job['kind'] == 'Job'
+    script = job['spec']['template']['spec']['containers'][0]['args'][0]
+    assert "teacher_ckpt" in script and runs.NRP.teacher_ckpt in script
+    assert job['spec']['template']['spec']['volumes'][1]['configMap']['name'] == configmap['metadata']['name']
+
+
+def test_every_kd_run_has_exactly_one_paired_baseline():
+    for r in runs.RUNS.values():
+        if runs.option(r, 'distill_weight', 0) and r.group != 'smoke':
+            base = runs.baseline_of(r)
+            assert base is not None, 'no unique baseline for %s' % r.id
+            assert runs.option(base, 'seed') == runs.option(r, 'seed') and base.train_glob == r.train_glob
+    assert runs.baseline_of(runs.RUNS['kd10m-dw0.9-t1-s1']).id == 'sanity-dw0-s1'
+    assert runs.baseline_of(runs.RUNS['kd1m-dw0.9-t1-s3']).id == 'kd1m-dw0-t1-s3'
+
+
+def test_results_pairs_by_seed(tmp_path, capsys):
+    def write(run_id, acc):
+        os.makedirs(tmp_path / run_id)
+        json.dump({'n': 10, 'accuracy': acc, 'auc': 0.9}, open(tmp_path / run_id / 'metrics.json', 'w'))
+    write('kd1m-dw0-t1-s1', 0.60), write('kd1m-dw0.9-t1-s1', 0.62)
+    write('kd1m-dw0-t1-s2', 0.61), write('kd1m-dw0.9-t1-s2', 0.60)
+    rows = {r['id']: r for r in runs.results(runs.select(['kd1m']), str(tmp_path))}
+    assert rows['kd1m-dw0.9-t1-s1']['diff_accuracy'] == pytest.approx(0.02)
+    assert rows['kd1m-dw0.9-t1-s2']['diff_accuracy'] == pytest.approx(-0.01)
+    assert rows['kd1m-dw0.9-t1-s3']['metrics'] is None and 'diff_accuracy' not in rows['kd1m-dw0.9-t1-s3']
+    assert 'diff_accuracy' not in rows['kd1m-dw0-t1-s1']
+    runs.print_results(list(rows.values()))
+    assert 'mean +0.00500 over 2 seed(s), 1 positive' in capsys.readouterr().out

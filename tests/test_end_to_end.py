@@ -78,3 +78,29 @@ def test_teacher_then_paired_students(site):
     reported = re.findall(r'Test metric ([\d.]+)', log_kd)
     assert res['n'] == 15000 and reported and abs(float(reported[-1]) - res['accuracy']) < 1e-4
     json.dumps(res)
+
+
+def test_job_script(site):
+    """The script a Kubernetes job runs, executed here with bash on the synthetic data."""
+    run = runs.Run('jobscript', 'e2e', options=(('student_arch', 'pfn'), ('seed', 1)), **TINY)
+    script = runs.job_script(run, site, code_src=site.code_dir, setup='true')
+    env = dict(os.environ, PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ['PATH'])
+    out = run.out_dir(site)
+
+    first = subprocess.run(['bash', '-c', script], capture_output=True, text=True, env=env)
+    assert first.returncode == 0, (first.stdout + first.stderr)[-3000:]
+    meta = json.load(open(out + '/run_meta.json'))
+    assert meta['id'] == 'jobscript' and meta['command'][0] == 'weaver'
+    result = json.load(open(out + '/metrics.json'))
+    assert result['n'] == 15000 and 0 <= result['accuracy'] <= 1
+    assert 'Test metric' in open(out + '/train.log').read()
+    assert set(os.listdir(out + '/code')) - {'__pycache__'} == {os.path.basename(p) for p in runs.CODE_FILES}
+
+    again = subprocess.run(['bash', '-c', script], capture_output=True, text=True, env=env)
+    assert again.returncode == 0 and 'already finished' in again.stdout
+
+    os.remove(out + '/metrics.json')  # looks like an interrupted run: it is set aside and started from scratch
+    failing = script.replace('weaver --data-train', 'false --data-train')
+    third = subprocess.run(['bash', '-c', failing], capture_output=True, text=True, env=env)
+    assert third.returncode != 0 and not os.path.exists(out + '/metrics.json')
+    assert [d for d in os.listdir(site.out_root) if d.startswith('jobscript.interrupted-')]

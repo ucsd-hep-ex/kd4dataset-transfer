@@ -3,6 +3,7 @@
     uv run python -m kd4dataset_transfer.runs list [GROUP]
     uv run python -m kd4dataset_transfer.runs cmd RUN_ID
     uv run python -m kd4dataset_transfer.runs manifest GROUP_OR_RUN_ID... --out queue/ [--gpu a100]
+    uv run python -m kd4dataset_transfer.runs results GROUP_OR_RUN_ID... [--root DIR_OR_URL] [--save results/x.json]
 
 A run is identified by its id; its outputs live in <out_root>/<id>/ on the volume. Never edit a run that has
 been launched: add a new one. tests/test_runs.py fails if the command of a registered run changes.
@@ -122,8 +123,8 @@ OUT={out}
 if [ -f "$OUT/metrics.json" ]; then echo "run {id} already finished"; exit 0; fi
 # an interrupted run restarts from scratch, never from a partial state
 if [ -d "$OUT" ]; then mv "$OUT" "$OUT.interrupted-$(date +%s)"; fi
-mkdir -p "$OUT/code" && cp /code-ro/* "$OUT/code/"
-pip install -q 'weaver-core>=0.5' 2>&1 | tail -1
+mkdir -p "$OUT/code" && cp {code_src}/* "$OUT/code/"
+{setup}
 python -c "import torch, sys; print('python', sys.version.split()[0], 'torch', torch.__version__, 'cuda', torch.cuda.is_available())" | tee "$OUT/train.log"
 cat > "$OUT/run_meta.json" <<'EOF'
 {meta}
@@ -143,14 +144,24 @@ def code_bundle():
     return files, digest
 
 
+SETUP = "pip install -q 'weaver-core>=0.5' 2>&1 | tail -1"
+
+
+def job_script(run, site=NRP, code_src='/code-ro', setup=SETUP):
+    """The bash script a job runs: copy the code next to the outputs, train, predict, rescore."""
+    _, digest = code_bundle()
+    job_site = dataclasses.replace(site, code_dir=run.out_dir(site) + '/code')
+    argv = weaver_command(run, job_site)
+    meta = json.dumps({'id': run.id, 'group': run.group, 'code': digest, 'command': argv}, indent=1)
+    return JOB_SCRIPT.format(out=run.out_dir(site), id=run.id, meta=meta, cmd=shlex.join(argv), code_src=code_src,
+                             setup=setup)
+
+
 def manifest(run, site=NRP, gpu='a100', image='gitlab-registry.nrp-nautilus.io/jmduarte/hbb_interaction_network:latest',
              pvc='kd4dt-vol', cpus=8, memory_gi=32):
     """ConfigMap with the code plus the Job that runs it, as a list of Kubernetes objects."""
     files, digest = code_bundle()
-    job_site = dataclasses.replace(site, code_dir=run.out_dir(site) + '/code')
-    argv = weaver_command(run, job_site)
-    meta = json.dumps({'id': run.id, 'group': run.group, 'code': digest, 'command': argv}, indent=1)
-    script = JOB_SCRIPT.format(out=run.out_dir(site), id=run.id, meta=meta, cmd=shlex.join(argv))
+    script = job_script(run, site)
     res = {'cpu': str(cpus), 'memory': '%dGi' % memory_gi, 'ephemeral-storage': '20Gi', GPU_RESOURCES[gpu]: 1}
     cm_name = 'zz-kd4dt-code-%s' % digest
     job_name = 'zz-kd4dt-%s' % run.id.lower().replace('_', '-').replace('.', 'p')
@@ -183,29 +194,105 @@ def manifest(run, site=NRP, gpu='a100', image='gitlab-registry.nrp-nautilus.io/j
     return [configmap, job]
 
 
+# --------------------------------------------------------------------------------------------------------------
+# Results: read metrics.json of finished runs and pair KD arms with their baseline
+# --------------------------------------------------------------------------------------------------------------
+RESULTS_URL = 'https://kd4dt-vol.nrp-nautilus.io/zz-kd4dt/runs'
+
+
+def option(run, name, default=None):
+    return dict(run.options).get(name, default)
+
+
+def baseline_of(run, registry=None):
+    """The distill_weight=0 run that differs from `run` only in distill_weight and temp (same seed, data, budget)."""
+    def key(r):
+        return (r.network, r.data_config, option(r, 'seed'), r.train_glob, r.test_glob, r.batch_size, r.start_lr,
+                r.num_epochs, r.samples_per_epoch, r.samples_per_epoch_val, r.use_amp, r.extra,
+                tuple(kv for kv in r.options if kv[0] not in ('distill_weight', 'temp')))
+    hits = [b for b in (registry or RUNS).values() if option(b, 'distill_weight', 0) == 0 and key(b) == key(run)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def read_metrics(root, run_id):
+    """metrics.json of a run from a directory or from the volume's web endpoint; None if it is not there (yet)."""
+    path = '%s/%s/metrics.json' % (root.rstrip('/'), run_id)
+    try:
+        if path.startswith('http'):
+            import urllib.request
+            with urllib.request.urlopen(path, timeout=60) as f:
+                return json.load(f)
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def results(selected, root=RESULTS_URL, registry=None):
+    """One row per run: its metrics and, for a KD run, the paired difference to its baseline."""
+    rows = []
+    for r in selected:
+        m = read_metrics(root, r.id)
+        row = {'id': r.id, 'group': r.group, 'distill_weight': option(r, 'distill_weight', 0), 'temp': option(r, 'temp'),
+               'seed': option(r, 'seed'), 'metrics': m}
+        base = baseline_of(r, registry) if row['distill_weight'] else None
+        if base is not None:
+            bm = read_metrics(root, base.id)
+            row['baseline'] = base.id
+            if m and bm:
+                row['diff_accuracy'] = m['accuracy'] - bm['accuracy']
+                row['diff_auc'] = m['auc'] - bm['auc']
+        rows.append(row)
+    return rows
+
+
+def print_results(rows):
+    for row in rows:
+        m = row['metrics']
+        print('%-22s %s%s' % (row['id'], 'acc %.5f  auc %.5f' % (m['accuracy'], m['auc']) if m else 'no metrics.json yet',
+                              '  vs %s: acc %+.5f' % (row['baseline'], row['diff_accuracy']) if 'diff_accuracy' in row else ''))
+    arms = {}
+    for row in rows:
+        if 'diff_accuracy' in row:
+            arms.setdefault((row['group'], row['distill_weight'], row['temp']), []).append(row['diff_accuracy'])
+    for (group, dw, temp), d in sorted(arms.items(), key=str):
+        print('%s dw=%s T=%s: paired accuracy difference mean %+.5f over %d seed(s), %d positive'
+              % (group, dw, temp, sum(d) / len(d), len(d), sum(x > 0 for x in d)))
+
+
 def main(argv=None):
-    import kd4dataset_transfer.registry  # noqa: F401  (fills RUNS)
+    # run as `python -m`, this file is `__main__`; the registry fills the importable copy of the module
+    from kd4dataset_transfer import registry, runs as R  # noqa: F401
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='action', required=True)
     p = sub.add_parser('list'); p.add_argument('names', nargs='*')
     p = sub.add_parser('cmd'); p.add_argument('names', nargs='+')
     p = sub.add_parser('manifest'); p.add_argument('names', nargs='+'); p.add_argument('--out', required=True)
     p.add_argument('--gpu', default='a100', choices=sorted(GPU_RESOURCES))
+    p = sub.add_parser('results'); p.add_argument('names', nargs='+'); p.add_argument('--root', default=RESULTS_URL)
+    p.add_argument('--save', help='also write the rows to this JSON file (under results/)')
     args = ap.parse_args(argv)
-    runs = select(args.names) if args.names else list(RUNS.values())
+    selected = R.select(args.names) if args.names else list(R.RUNS.values())
     if args.action == 'list':
-        for r in runs:
-            print('%-28s %-12s %s' % (r.id, r.group, r.note))
+        for r in selected:
+            print('%-22s %-9s %s' % (r.id, r.group, r.note))
     elif args.action == 'cmd':
-        for r in runs:
-            print(shlex.join(weaver_command(r, NRP)))
+        for r in selected:
+            print(shlex.join(R.weaver_command(r, R.NRP)))
+    elif args.action == 'results':
+        rows = R.results(selected, args.root)
+        R.print_results(rows)
+        if args.save:
+            with open(args.save, 'w') as f:
+                json.dump(rows, f, indent=1)
     elif args.action == 'manifest':
         import yaml
         os.makedirs(args.out, exist_ok=True)
-        for i, r in enumerate(runs):
-            path = os.path.join(args.out, '%s.yaml' % manifest(r, gpu=args.gpu)[1]['metadata']['name'])
+        for r in selected:
+            objects = R.manifest(r, gpu=args.gpu)
+            path = os.path.join(args.out, '%s.yaml' % objects[1]['metadata']['name'])
             with open(path, 'w') as f:
-                yaml.safe_dump_all(manifest(r, gpu=args.gpu), f, sort_keys=False, width=1000)
+                yaml.safe_dump_all(objects, f, sort_keys=False, width=1000)
             print(path)
 
 

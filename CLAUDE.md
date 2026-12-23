@@ -10,7 +10,8 @@ Distillation for Dataset Transfer".
 - 2026-12-23: kit rebuilt from scratch on upstream weaver; unit tests and the synthetic end-to-end check pass.
 - The 2025 KD results (student stuck at 0.70 for every temperature and weight) are explained and must not be
   cited as evidence about KD. See "What went wrong in 2025".
-- No GPU run of the new kit yet. Next: `sanity` group, then `kd10m`. Decision rules are in `results/prereg/`.
+- No GPU run of the new kit yet. Next steps, in order: `smoke`, `sanity`, `kd1m`, then `kd10m` with
+  `base10m`. `HANDOFF.md` has the commands; `results/prereg/2026-12-23-gpu-plan.md` has the gates.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 
 ## Layout
@@ -21,7 +22,8 @@ Distillation for Dataset Transfer".
   the student picks its features by name.
 - `kd4dataset_transfer/registry.py`: every run. `runs.py`: command builder and Kubernetes manifests.
   `metrics.py`: accuracy, AUC, rejections from prediction files. `synth.py`: synthetic JetClass-like files.
-- `scripts/check.sh`: unit tests plus an end-to-end weaver run on synthetic data (about 5 minutes, CPU).
+- `scripts/check.sh`: unit tests, an end-to-end weaver run and a bash run of the job script, all on
+  synthetic data (about 7 minutes, CPU).
 - `scripts/pilot_cached_kd.py`, `scripts/trim_root.py`: CPU pilot with cached teacher logits.
 - `results/prereg/`: decision rules written before runs. `results/`: findings and small result tables.
 - `kube/`: the 2024 pod and volume manifests (kept for reference).
@@ -34,6 +36,7 @@ scripts/check.sh                                              # before every lau
 uv run python -m kd4dataset_transfer.runs list
 uv run python -m kd4dataset_transfer.runs cmd sanity-dw0-s1
 uv run python -m kd4dataset_transfer.runs manifest sanity --out queue/ --gpu gpu
+uv run python -m kd4dataset_transfer.runs results kd1m --save results/kd1m.json   # reads metrics.json from the volume
 uv run python tests/update_snapshot.py                        # after adding runs to the registry
 ```
 
@@ -44,7 +47,8 @@ uv run python tests/update_snapshot.py                        # after adding run
 - Every comparison is paired: same `seed`, same data config, same loop; arms differ only in
   `distill_weight` and `temp`. The baseline of a KD run is the `distill_weight=0` run through `kd_part.py`.
 - Write the decision rule in `results/prereg/` before launching. Report exploratory arms as exploratory.
-- Numbers come from `metrics.json` (rescored from `pred.root`) or from a named log line, never from memory.
+- Numbers come from `metrics.json` (rescored from `pred.root`, collected with the `results` command) or
+  from a named log line, never from memory. A KD run is compared with `runs.baseline_of(run)` only.
 - Every option of `kd_part.py` has a test. Add the test with the option.
 - A KD run must log `Teacher: ... tensors loaded strictly` and `KD step ...: teacher_acc=` near 0.86.
   The run aborts by itself if teacher accuracy is below 0.5 after 200 steps; do not lower that guard on

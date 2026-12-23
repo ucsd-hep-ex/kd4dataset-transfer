@@ -1,0 +1,10 @@
+
+n = 10000 training jets
+  baseline (dw=0):       acc 0.5433 +- 0.0016 over seeds [1, 2, 3, 4, 5]
+  dw=0.9 T=1  accuracy 0.5510, paired diff +0.0077 (per seed +0.0070 +0.0081 +0.0077 +0.0091 +0.0066, 5/5 positive)
+  dw=0.9 T=1  auc      0.9012, paired diff +0.0029 (per seed +0.0024 +0.0042 +0.0028 +0.0024 +0.0027, 5/5 positive)
+
+n = 100000 training jets
+  baseline (dw=0):       acc 0.5853 +- 0.0004 over seeds [1, 2, 3]
+  dw=0.9 T=1  accuracy 0.5864, paired diff +0.0011 (per seed +0.0008 +0.0016 +0.0008, 3/3 positive)
+  dw=0.9 T=1  auc      0.9159, paired diff +0.0009 (per seed +0.0011 +0.0011 +0.0006, 3/3 positive)

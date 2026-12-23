@@ -7,9 +7,11 @@ Distillation for Dataset Transfer".
 
 ## State (update this section when it changes)
 
-- 2026-12-23: kit rebuilt from scratch on upstream weaver; unit tests and the synthetic end-to-end check pass.
+- 2026-12-23: kit rebuilt from scratch on upstream weaver; `scripts/check.sh` passes under `uv` on CPU.
 - The 2025 KD results (student stuck at 0.70 for every temperature and weight) are explained and must not be
   cited as evidence about KD. See "What went wrong in 2025".
+- CPU pilot (PFN student, real jets): KD beats the paired baseline at 10,000 training jets, +0.0077 accuracy,
+  5 of 5 seeds; at 100,000 jets the difference (+0.0011, 3 seeds) is within noise. Not a result for a paper.
 - No GPU run of the new kit yet. Next steps, in order: `smoke`, `sanity`, `kd1m`, then `kd10m` with
   `base10m`. `HANDOFF.md` has the commands; `results/prereg/2026-12-23-gpu-plan.md` has the gates.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
@@ -23,7 +25,7 @@ Distillation for Dataset Transfer".
 - `kd4dataset_transfer/registry.py`: every run. `runs.py`: command builder and Kubernetes manifests.
   `metrics.py`: accuracy, AUC, rejections from prediction files. `synth.py`: synthetic JetClass-like files.
 - `scripts/check.sh`: unit tests, an end-to-end weaver run and a bash run of the job script, all on
-  synthetic data (about 7 minutes, CPU).
+  synthetic data (about 4 minutes on 4 CPU cores).
 - `scripts/pilot_cached_kd.py`, `scripts/trim_root.py`: CPU pilot with cached teacher logits.
 - `results/prereg/`: decision rules written before runs. `results/`: findings and small result tables.
 - `kube/`: the 2024 pod and volume manifests (kept for reference).

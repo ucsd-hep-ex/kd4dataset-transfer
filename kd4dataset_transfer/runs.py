@@ -123,7 +123,8 @@ OUT={out}
 if [ -f "$OUT/metrics.json" ]; then echo "run {id} already finished"; exit 0; fi
 # an interrupted run restarts from scratch, never from a partial state
 if [ -d "$OUT" ]; then mv "$OUT" "$OUT.interrupted-$(date +%s)"; fi
-mkdir -p "$OUT/code" && cp {code_src}/* "$OUT/code/"
+mkdir -p "$OUT/code"
+for f in {code_src}/*; do if [ -f "$f" ]; then cp -L "$f" "$OUT/code/"; fi; done
 {setup}
 python -c "import torch, sys; print('python', sys.version.split()[0], 'torch', torch.__version__, 'cuda', torch.cuda.is_available())" | tee "$OUT/train.log"
 cat > "$OUT/run_meta.json" <<'EOF'

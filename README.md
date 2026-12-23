@@ -8,7 +8,7 @@ so that the student transfers to datasets that lack the extra features.
 
 ```bash
 uv sync --extra dev
-scripts/check.sh          # unit tests, then weaver end to end on synthetic data (about 5 minutes on CPU)
+scripts/check.sh          # unit tests, then weaver end to end on synthetic data (about 4 minutes on 4 CPU cores)
 ```
 
 A run is an entry in `kd4dataset_transfer/registry.py`:

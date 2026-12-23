@@ -15,15 +15,17 @@ Done and verified:
   reference model). Evidence with log names: `results/findings.md`.
 - The teacher checkpoint is good: 0.8588 accuracy on 100k real validation jets when loaded strictly.
 - The new student path reproduces the public kinematics-only ParT on every score of 100k real jets.
-- The kit (`networks/kd_part.py`, run registry, manifests, metrics) passes its unit tests, an end-to-end
-  weaver run on synthetic data, and a bash run of the exact job script on synthetic data.
-- CPU pilot on real jets with a small PFN student: see "Pilot result" at the end of this file.
+- The kit (`networks/kd_part.py`, run registry, manifests, metrics) passes `scripts/check.sh` on the final
+  commit under `uv` (torch 2.16, weaver-core 0.5.5, CPU): unit tests, an end-to-end weaver run with a
+  teacher and paired students on synthetic data, and a bash run of the exact job script on synthetic data.
+- CPU pilot on real jets with a small PFN student: KD beats the paired baseline at 10,000 training jets
+  (+0.0077 accuracy, 5 of 5 seeds). Details in "Pilot result" at the end of this file.
 
 Not done:
 
 - No GPU run of the new kit. No manifest has been applied to the cluster, not even as a dry run.
-- `scripts/check.sh` as a whole has not been run under `uv` (the end-to-end part ran in a separate conda
-  environment with torch 2.15; under `uv`, torch 2.16, only the unit tests ran). Step 0 closes this.
+- Nothing has run on a GPU, so AMP, the teacher under autocast and multi-worker data loading are covered
+  by reading the code only. The smoke run in Step 2 is the first real test of them.
 - Nothing is pushed. The branch exists only in the bundle (Step 0).
 - The Notion page was not updated. No wandb logging is wired in; logs and metrics go to the volume.
 
@@ -52,8 +54,8 @@ uv sync --extra dev
 scripts/check.sh
 ```
 
-`scripts/check.sh` must end with `CHECK OK` (about 7 minutes on a laptop CPU). If it fails, fix that
-before touching the cluster. Do not open a pull request unless asked.
+`scripts/check.sh` must end with `CHECK OK` (4 minutes on 4 CPU cores in the cloud session). If it fails
+on your machine, fix that before touching the cluster. Do not open a pull request unless asked.
 
 ## Step 1: cluster preflight (5 minutes, nothing is launched)
 
@@ -202,4 +204,26 @@ GPU resource name it counts, and whether it expects a job-name prefix other than
 
 ## Pilot result (CPU, small PFN student, real jets)
 
-PILOT_RESULT_PLACEHOLDER
+Preregistered in `results/prereg/2026-12-23-pilot-cpu.md` (with one amendment, made before any KD run
+existed). Student: PFN, 84,874 parameters, 7 kinematic features. Teacher: the project's full-feature ParT,
+logits cached. Test: 100,000 real validation jets. Paired by seed. Source: `results/pilot_cpu/runs.jsonl`,
+summary in `results/pilot_cpu/report.txt`.
+
+| Training jets | Seeds | Baseline accuracy | KD accuracy (`dw=0.9, T=1`) | Paired difference | Per seed |
+|---|---|---|---|---|---|
+| 10,000 | 5 | 0.5433 (seed spread 0.0016) | 0.5510 | +0.0077 | +0.0070 +0.0081 +0.0077 +0.0091 +0.0066 |
+| 100,000 | 3 | 0.5853 (seed spread 0.0004) | 0.5864 | +0.0011 | +0.0008 +0.0016 +0.0008 |
+
+- 10,000 jets: the rule is met (all 5 differences positive, mean at least +0.002). KD helps a
+  kinematics-only student when data is scarce. AUC moves the same way, +0.0029, 5 of 5 positive.
+- 100,000 jets: descriptive only, by the amendment. The difference is about the size of the sampling
+  error of a paired difference on 100,000 test jets (roughly 0.001, an estimate, not measured), so it is
+  not distinguishable from zero. Both arms had their best epoch at or next to the last one, so this size
+  was limited by the 15-epoch budget, not by data. It neither confirms nor rules out that the gain shrinks
+  with data.
+- What this does not show: anything about a ParT student, about 1M jets or more, or about transfer to
+  another dataset. The baseline was calibrated (batch size and epochs) on the baseline arm only; the KD
+  arm got no tuning.
+
+Consequence for the plan: the first gate of the GPU plan is met, so `kd1m` is worth its GPU hours after
+`smoke` and `sanity`.

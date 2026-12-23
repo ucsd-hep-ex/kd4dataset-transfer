@@ -1,0 +1,4 @@
+n=10000 dw=0 T=1 seed=1 epoch 1: loss=1.9443 CE=1.9443 KD=1.5658 val_acc=0.3433 (12s)
+n=10000 dw=0 T=1 seed=1 epoch 3: loss=1.6610 CE=1.6610 KD=1.2874 val_acc=0.4169 (24s)
+n=10000 dw=0 T=1 seed=1 epoch 5: loss=1.5183 CE=1.5183 KD=1.1496 val_acc=0.4580 (36s)
+n=10000 dw=0 T=1 seed=1 epoch 7: loss=1.4131 CE=1.4131 KD=1.0464 val_acc=0.4831 (48s)

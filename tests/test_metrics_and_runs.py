@@ -76,13 +76,16 @@ def test_command_line(tmp_path):
     assert listed == list(runs.RUNS)
     assert cli('cmd', 'smoke-kd-s1').startswith('weaver --data-train')
     import yaml
-    paths = cli('manifest', 'smoke', '--out', str(tmp_path), '--gpu', 'gpu').split()
+    paths = cli('manifest', 'smoke-kd-s1', '--out', str(tmp_path), '--gpu', 'gpu').split()
     assert [os.path.basename(p) for p in paths] == ['zz-kd4dt-smoke-kd-s1.yaml']
     configmap, job = list(yaml.safe_load_all(open(paths[0])))
     assert configmap['kind'] == 'ConfigMap' and job['kind'] == 'Job'
     script = job['spec']['template']['spec']['containers'][0]['args'][0]
     assert "teacher_ckpt" in script and runs.NRP.teacher_ckpt in script
     assert job['spec']['template']['spec']['volumes'][1]['configMap']['name'] == configmap['metadata']['name']
+    assert job['spec']['template']['spec']['containers'][0]['image'] == runs.IMAGE
+    other = cli('manifest', 'smoke-kd-s1', '--out', str(tmp_path / 'o'), '--image', 'example/img:1').split()
+    assert list(yaml.safe_load_all(open(other[0])))[1]['spec']['template']['spec']['containers'][0]['image'] == 'example/img:1'
 
 
 def test_every_kd_run_has_exactly_one_paired_baseline():
@@ -108,3 +111,40 @@ def test_results_pairs_by_seed(tmp_path, capsys):
     assert 'diff_accuracy' not in rows['kd1m-dw0-t1-s1']
     runs.print_results(list(rows.values()))
     assert 'mean +0.00500 over 2 seed(s), 1 positive' in capsys.readouterr().out
+
+
+def test_split_root_keeps_every_jet_in_order(tmp_path):
+    import importlib.util
+    import uproot
+    from kd4dataset_transfer import synth
+    synth.make_dataset(str(tmp_path / 'data'), jets_per_file=1003, files_per_class=1)
+    src = sorted((tmp_path / 'data').rglob('*.root'))[0]
+    spec = importlib.util.spec_from_file_location('split_root', os.path.join(runs.REPO, 'scripts', 'split_root.py'))
+    split_root = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(split_root)
+    pieces = split_root.split(str(src), str(tmp_path / 'out'), 12)
+    assert [os.path.basename(p) for p in pieces] == ['%s_p%02d.root' % (src.stem, i) for i in range(12)]
+    whole = uproot.open(src)['tree'].arrays()
+    parts = [uproot.open(p)['tree'].arrays() for p in pieces]
+    assert sorted({len(a) for a in parts}) == [83, 84] and sum(len(a) for a in parts) == len(whole)
+    # uproot adds a counter branch n<name> per jagged branch; every original branch is kept
+    assert set(parts[0].fields) - set(whole.fields) <= {'n' + f for f in whole.fields}
+    assert set(whole.fields) <= set(parts[0].fields)
+    import awkward as ak
+    joined = ak.concatenate(parts)
+    for name in whole.fields:
+        assert ak.to_list(joined[name]) == ak.to_list(whole[name]), name
+
+
+def test_split_training_files_give_every_worker_every_class():
+    run = runs.RUNS['kd1m-dw0.9-t1-s1']
+    assert runs.weaver_command(run, runs.NRP)[2] == '/kd4dt-vol/zz-kd4dt/data/train_1M_split12/*_000_p*.root'
+    assert runs.baseline_of(run).train_dir == run.train_dir
+    # weaver sorts the files and gives worker w the files w, w+W, ...
+    files = sorted('%s_000_p%02d.root' % (c, i) for c in 'ABCDEFGHIJ' for i in range(12))
+    for workers in (1, 2, 3, 4, 6, 12):
+        for w in range(workers):
+            mine = files[w::workers]
+            assert {f[0] for f in mine} == set('ABCDEFGHIJ') and len(mine) == 120 // workers
+    # the old layout (one file per class) did not
+    assert len({f[0] for f in sorted('%s_000.root' % c for c in 'ABCDEFGHIJ')[0::6]}) == 2

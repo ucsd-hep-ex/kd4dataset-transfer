@@ -12,8 +12,11 @@ Distillation for Dataset Transfer".
   cited as evidence about KD. See "What went wrong in 2025".
 - CPU pilot (PFN student, real jets): KD beats the paired baseline at 10,000 training jets, +0.0077 accuracy,
   5 of 5 seeds; at 100,000 jets the difference (+0.0011, 3 seeds) is within noise. Not a result for a paper.
-- No GPU run of the new kit yet. Next steps, in order: `smoke`, `sanity`, `kd1m`, then `kd10m` with
-  `base10m`. `HANDOFF.md` has the commands; `results/prereg/2026-12-23-gpu-plan.md` has the gates.
+- 2026-12-24: `smoke-kd-s1-a100` passed on an A100 (teacher loaded strictly, teacher_acc 0.87, KD loss
+  positive and falling, no nan, metrics.json written; 5,215 training jets/s). Image switched to
+  `pytorch/pytorch:2.16.0-cuda13.2-cudnn9-runtime`. `kd1m` now trains on split files (prereg amendment 1).
+  Next steps, in order: `sanity`, `kd1m`, then `kd10m` with `base10m`. `HANDOFF.md` has the commands;
+  `results/prereg/2026-12-23-gpu-plan.md` has the gates.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 
 ## Layout
@@ -66,10 +69,14 @@ uv run python tests/update_snapshot.py                        # after adding run
 
 - Volume `kd4dt-vol`, mounted at `/kd4dt-vol`; readable from outside at https://kd4dt-vol.nrp-nautilus.io/
   (directory listings and files, read-only). This is how to read logs without kubectl.
-- Image `gitlab-registry.nrp-nautilus.io/jmduarte/hbb_interaction_network:latest`; the job script installs
-  `weaver-core` from PyPI. The 2024 pod manifest (`kube/kd-pod.yml`) allowed single RTX 3090, 4090 or A10
-  cards.
+- Image `pytorch/pytorch:2.16.0-cuda13.2-cudnn9-runtime` (`runs.IMAGE`, override with `manifest --image`); the job
+  script installs `weaver-core==0.5.5` from PyPI. The 2024 image `jmduarte/hbb_interaction_network` has torch 2.0.0
+  and fails with weaver-core 0.5.5 (numpy 2 ABI, `torch._dynamo`); smoke-kd-s1 died on it on 2026-12-23.
+  The 2024 pod manifest (`kube/kd-pod.yml`) allowed single RTX 3090, 4090 or A10 cards.
 - Data: `/kd4dt-vol/JetClass/Pythia/{train_100M,val_5M,test_20M}` (100k jets per file, one class per file).
+  weaver gives each data worker a disjoint slice of the sorted file list, so a training set with few files
+  per class starves workers of classes. `kd1m` uses `/kd4dt-vol/zz-kd4dt/data/train_1M_split12/` (the 10
+  `*_000.root` files cut in 12 pieces each by `scripts/split_root.py`; `Run.train_dir`, `Site.derived_dir`).
 - Teacher: `/kd4dt-vol/AlexTestScripts/particle_transformer/training/JetClass/Pythia/full/ParT/20250217-025221_example_ParticleTransformer_ranger_lr0.001_batch512/net_best_epoch_state.pt`
   (0.8588 accuracy on 100k validation jets when loaded strictly).
 - New outputs: `/kd4dt-vol/zz-kd4dt/runs/<run id>/` with `train.log`, `weaver.log`, `pred.root`,

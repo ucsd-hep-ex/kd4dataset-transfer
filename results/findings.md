@@ -76,6 +76,39 @@ summary in `results/pilot_cpu/report.txt`.
 Checks required by the preregistration: teacher accuracy on the cached training jets 0.8624 (above 0.80);
 no run had a non-finite loss.
 
+## 2026-12-24: first GPU runs (smoke) and two problems they found
+
+Sources: `train.log` and `metrics.json` in `/kd4dt-vol/zz-kd4dt/runs/<run id>/`; the split in
+`/kd4dt-vol/zz-kd4dt/data/train_1M_split12.log`.
+
+1. The 2024 image (`jmduarte/hbb_interaction_network`, python 3.11.5, torch 2.0.0+cu117) cannot run
+   weaver-core 0.5.5: pip installs numpy 2.4.6 under a torch built for numpy 1.x (`Failed to initialize
+   NumPy: _ARRAY_API not found`), and weaver's ParticleTransformer fails on `torch._dynamo` (`smoke-kd-s1`,
+   3 attempts, first log line of each `python 3.11.5 torch 2.0.0+cu117`). Image now
+   `pytorch/pytorch:2.16.0-cuda13.2-cudnn9-runtime` (python 3.12.3, torch 2.16.0+cu132, numpy 2.5.5).
+2. With one training file per class (`train_100M/*_000.root`) and 6 data workers, weaver's per-worker file
+   split gives each worker 1 or 2 classes, so batches are nearly single-class. Fixed for `kd1m` by cutting
+   the 10 files into 12 pieces each (1,000,000 jets in 120 files; every original branch checked equal,
+   value by value). Prereg amendment 1. The 10M and 100M sets were not affected.
+
+Smoke runs on A100s (`dw=0.5, T=1`, 400 steps on 1M jets, test on 1M jets of `test_20M/*_100.root`):
+
+| Run | Training files | Test accuracy | Test AUC | teacher_acc (steps 50 to 400) | Training jets/s, epoch 0 / 1 | Test jets/s |
+|---|---|---|---|---|---|---|
+| `smoke-kd-s1-a100` | `*_000.root` (10) | 0.3432 | 0.786 | 0.867 to 0.874 | 4,033 / 5,215 | 18,105 |
+| `smoke-split-kd-s1-a100` | `train_1M_split12` (120) | 0.5515 | 0.901 | 0.860 to 0.862 | 2,514 / 4,933 | 18,025 |
+
+- Both pass the smoke criteria: teacher `235 tensors loaded strictly`, teacher_acc above 0.80, KD term
+  positive and falling, no `nan`, `metrics.json` written. AMP, the teacher under autocast and 6 data
+  workers work on GPU.
+- The accuracies are 400 steps of training and say nothing about KD. The 0.3432 is the single-class
+  batch problem; the gap to 0.5515 is the size of the effect of the fix.
+- The `KD step` lines are printed inside tqdm's carriage-return progress lines; split the log on `\r`
+  to find them.
+- Time estimates at the epoch-1 speed on an A100: about 3.0 h for a `sanity`, `kd10m` or `base10m` run
+  (51.2M samples plus a 5M test), about 1.8 h for a `kd1m` run (30.7M). No number yet for RTX 3090, A10
+  or 4090 cards (`smoke-kd-s1` still waiting for one).
+
 ## Not yet known
 
 - Whether `distill_weight=0` through `kd_part.py`, trained from scratch, reaches the reference accuracy at

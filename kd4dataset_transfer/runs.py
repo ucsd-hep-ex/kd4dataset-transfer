@@ -30,12 +30,14 @@ class Site:
     teacher_ckpt: str = ''   # full-feature teacher
     gpus: str = '0'
     num_workers: int = 6
+    derived_dir: str = ''    # data made by this project from data_dir (e.g. split training files)
 
 
 NRP = Site(
     data_dir='/kd4dt-vol/JetClass/Pythia',
     out_root='/kd4dt-vol/zz-kd4dt/runs',
     code_dir='/code',
+    derived_dir='/kd4dt-vol/zz-kd4dt/data',
     teacher_ckpt=('/kd4dt-vol/AlexTestScripts/particle_transformer/training/JetClass/Pythia/full/ParT/'
                   '20250217-025221_example_ParticleTransformer_ranger_lr0.001_batch512/net_best_epoch_state.pt'),
 )
@@ -59,6 +61,7 @@ class Run:
     test_glob: str = '*.root'
     use_amp: bool = True
     extra: tuple = ()                   # extra weaver arguments
+    train_dir: str = ''                 # '' = data_dir/train_100M; otherwise a directory under site.derived_dir
 
     def out_dir(self, site):
         return '%s/%s' % (site.out_root, self.id)
@@ -72,7 +75,8 @@ def weaver_command(run, site):
     out = run.out_dir(site)
     cmd = [
         'weaver',
-        '--data-train', '%s/train_100M/%s' % (site.data_dir, run.train_glob),
+        '--data-train', '%s/%s' % ('%s/%s' % (site.derived_dir, run.train_dir) if run.train_dir
+                                   else '%s/train_100M' % site.data_dir, run.train_glob),
         '--data-val', '%s/val_5M/*.root' % site.data_dir,
         '--data-test', '%s/test_20M/%s' % (site.data_dir, run.test_glob),
         '--data-config', '%s/%s' % (site.code_dir, run.data_config),
@@ -145,7 +149,11 @@ def code_bundle():
     return files, digest
 
 
-SETUP = "pip install -q 'weaver-core>=0.5' 2>&1 | tail -1"
+# the image's python is marked externally managed (PEP 668); a job container is disposable, so install into it
+SETUP = "PIP_BREAK_SYSTEM_PACKAGES=1 pip install -q 'weaver-core==0.5.5' 2>&1 | tail -1"
+# torch 2.16.0+cu132 is the build scripts/check.sh passes with; weaver-core 0.5.5 needs numpy>=2.1 and torch._dynamo,
+# which the 2024 image (torch 2.0.0, numpy 1.x ABI) lacks. CUDA 13.2 is the oldest runtime on the allowed GPU nodes.
+IMAGE = 'pytorch/pytorch:2.16.0-cuda13.2-cudnn9-runtime'
 
 
 def job_script(run, site=NRP, code_src='/code-ro', setup=SETUP):
@@ -158,7 +166,7 @@ def job_script(run, site=NRP, code_src='/code-ro', setup=SETUP):
                              setup=setup)
 
 
-def manifest(run, site=NRP, gpu='a100', image='gitlab-registry.nrp-nautilus.io/jmduarte/hbb_interaction_network:latest',
+def manifest(run, site=NRP, gpu='a100', image=IMAGE,
              pvc='kd4dt-vol', cpus=8, memory_gi=32):
     """ConfigMap with the code plus the Job that runs it, as a list of Kubernetes objects."""
     files, digest = code_bundle()
@@ -208,7 +216,7 @@ def option(run, name, default=None):
 def baseline_of(run, registry=None):
     """The distill_weight=0 run that differs from `run` only in distill_weight and temp (same seed, data, budget)."""
     def key(r):
-        return (r.network, r.data_config, option(r, 'seed'), r.train_glob, r.test_glob, r.batch_size, r.start_lr,
+        return (r.network, r.data_config, option(r, 'seed'), r.train_dir, r.train_glob, r.test_glob, r.batch_size, r.start_lr,
                 r.num_epochs, r.samples_per_epoch, r.samples_per_epoch_val, r.use_amp, r.extra,
                 tuple(kv for kv in r.options if kv[0] not in ('distill_weight', 'temp')))
     hits = [b for b in (registry or RUNS).values() if option(b, 'distill_weight', 0) == 0 and key(b) == key(run)]
@@ -270,6 +278,7 @@ def main(argv=None):
     p = sub.add_parser('cmd'); p.add_argument('names', nargs='+')
     p = sub.add_parser('manifest'); p.add_argument('names', nargs='+'); p.add_argument('--out', required=True)
     p.add_argument('--gpu', default='a100', choices=sorted(GPU_RESOURCES))
+    p.add_argument('--image', help='container image (default: runs.IMAGE)')
     p = sub.add_parser('results'); p.add_argument('names', nargs='+'); p.add_argument('--root', default=RESULTS_URL)
     p.add_argument('--save', help='also write the rows to this JSON file (under results/)')
     args = ap.parse_args(argv)
@@ -290,7 +299,7 @@ def main(argv=None):
         import yaml
         os.makedirs(args.out, exist_ok=True)
         for r in selected:
-            objects = R.manifest(r, gpu=args.gpu)
+            objects = R.manifest(r, gpu=args.gpu, image=args.image or R.IMAGE)
             path = os.path.join(args.out, '%s.yaml' % objects[1]['metadata']['name'])
             with open(path, 'w') as f:
                 yaml.safe_dump_all(objects, f, sort_keys=False, width=1000)

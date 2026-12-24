@@ -124,7 +124,7 @@ Failures you may meet, most likely first:
 | Symptom | Likely cause | What to do |
 |---|---|---|
 | `pip` finds no `weaver-core>=0.5` | the image's Python may be too old for it | run `python --version` and `pip index versions weaver-core` in the image; use a newer image, or rerun `scripts/check.sh` locally against the weaver version that does install before trusting it |
-| import error inside weaver or torch | `pip` upgraded numpy or another package under the image's torch | pin the offending package in `SETUP` in `kd4dataset_transfer/runs.py` |
+| import error inside weaver or torch | `pip` upgraded numpy or another package under the image's torch | happened on 2026-12-23 with the 2024 image (torch 2.0.0); fixed by switching `runs.IMAGE` to `pytorch/pytorch:2.16.0-cuda13.2-cudnn9-runtime`. Pinning numpy cannot work: weaver-core 0.5.5 needs numpy>=2.1 |
 | `teacher accuracy on training batches is ...` and abort | teacher path or data config wrong | check the paths in `NRP` in `runs.py` against the volume; never lower the guard |
 | pod `OOMKilled` | data workers hold too much | lower `num_workers` in `NRP` or raise `memory_gi` in `manifest()` |
 | CUDA out of memory | 24 GB card with student and teacher at batch 512 | not expected, since ParT trained at batch 512 in 2025 and the teacher runs without gradients; if it happens, use a larger card, do not change the batch size of one arm only |
@@ -153,6 +153,10 @@ Gate: the two test accuracies differ by at most 0.005. This is the experiment th
 student. If the gate fails, stop and find out why before any KD run.
 
 ## Step 4: kd1m (ten runs, the first real test of the idea)
+
+Note (2026-12-24): `kd1m` trains on `/kd4dt-vol/zz-kd4dt/data/train_1M_split12/`, not on `train_100M/*_000.root`.
+With one file per class, weaver's per-worker file split gave each of the 6 data workers only 1 or 2 classes
+(prereg amendment 1). `smoke-split-kd-s1-a100` checks the split files before `kd1m`.
 
 ```bash
 uv run python -m kd4dataset_transfer.runs manifest kd1m --out queue/ --gpu gpu

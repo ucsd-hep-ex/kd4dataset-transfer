@@ -3,6 +3,9 @@ from kd4dataset_transfer.runs import Run, register
 
 TRAIN_10M = '*_00[0-9].root'   # 10 files per class
 TRAIN_1M = '*_000.root'        # 1 file per class
+# the same 1M jets, each file cut in 12 pieces (scripts/split_root.py) so that each of the 6 data workers gets
+# every class; with TRAIN_1M a worker reads only 1 or 2 classes and batches are nearly single-class
+TRAIN_1M_SPLIT = dict(train_dir='train_1M_split12', train_glob='*_000_p*.root')
 TEST_5M = '*_10[0-4].root'     # 5 of the 20 test files per class: 5M jets, 0.02% statistical error on accuracy
 
 
@@ -31,12 +34,22 @@ register(Run('smoke-kd-s1', 'smoke', 'KD on 1M jets for 400 steps, test on 1M je
              options=(('distill_weight', 0.5), ('temp', 1), ('seed', 1), ('kd_log_every', 50)), needs_teacher=True,
              train_glob=TRAIN_1M, test_glob='*_100.root', num_epochs=2, samples_per_epoch=102_400,
              samples_per_epoch_val=51_200))
+# same run under its own id (own output directory), launched on an A100 next to smoke-kd-s1 on a 3090/A10/4090
+register(Run('smoke-kd-s1-a100', 'smoke', 'same as smoke-kd-s1, rendered with --gpu a100',
+             options=(('distill_weight', 0.5), ('temp', 1), ('seed', 1), ('kd_log_every', 50)), needs_teacher=True,
+             train_glob=TRAIN_1M, test_glob='*_100.root', num_epochs=2, samples_per_epoch=102_400,
+             samples_per_epoch_val=51_200))
+# smoke-kd-s1-a100 on the split training files: checks the fix of prereg amendment 1 before kd1m
+register(Run('smoke-split-kd-s1-a100', 'smoke', 'smoke-kd-s1-a100 on train_1M_split12',
+             options=(('distill_weight', 0.5), ('temp', 1), ('seed', 1), ('kd_log_every', 50)), needs_teacher=True,
+             test_glob='*_100.root', num_epochs=2, samples_per_epoch=102_400, samples_per_epoch_val=51_200,
+             **TRAIN_1M_SPLIT))
 
-# --- kd1m: the small-data test with the reference ParT student, 1M jets (one file per class), 5 paired seeds ---
+# --- kd1m: the small-data test with the reference ParT student, 1M jets (12 pieces per class), 5 paired seeds
 for _s in (1, 2, 3, 4, 5):
     for _dw in (0, 0.9):
         register(Run('kd1m-dw%g-t1-s%d' % (_dw, _s), 'kd1m', 'ParT student on 1M jets, %s' % ('KD' if _dw else 'baseline'),
-                     train_glob=TRAIN_1M, test_glob=TEST_5M, num_epochs=30, samples_per_epoch=1_024_000,
+                     test_glob=TEST_5M, num_epochs=30, samples_per_epoch=1_024_000, **TRAIN_1M_SPLIT,
                      **kd(_dw, 1, _s)))
 
 # --- base10m: two more baseline seeds at 10M jets, to measure seed noise next to sanity-dw0-s1 -----------------

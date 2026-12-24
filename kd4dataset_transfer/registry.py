@@ -1,5 +1,7 @@
 """All runs of the project. Add runs; never change one that has been launched (tests/test_runs.py enforces it)."""
-from kd4dataset_transfer.runs import Run, register
+import dataclasses
+
+from kd4dataset_transfer.runs import RUNS, Run, register
 
 TRAIN_10M = '*_00[0-9].root'   # 10 files per class
 TRAIN_1M = '*_000.root'        # 1 file per class
@@ -56,6 +58,12 @@ for _s in (1, 2, 3, 4, 5):
         register(Run('kd1m-dw%g-t1-s%d' % (_dw, _s), 'kd1m', 'ParT student on 1M jets, %s' % ('KD' if _dw else 'baseline'),
                      test_glob=TEST_5M, num_epochs=30, samples_per_epoch=1_024_000, **TRAIN_1M_SPLIT,
                      **kd(_dw, 1, _s)))
+
+# A100 copies of two kd1m baselines that waited 8 to 10 h for a 3090/A10/4090; the first copy to start counts and
+# the other is deleted while pending (prereg amendment 3)
+for _s in (1, 2):
+    _base = RUNS['kd1m-dw0-t1-s%d' % _s]
+    register(dataclasses.replace(_base, id=_base.id + '-a100', note=_base.note + ', A100 copy', copy_of=_base.id))
 
 # --- base10m: two more baseline seeds at 10M jets, to measure seed noise next to sanity-dw0-s1 -----------------
 for _s in (2, 3):

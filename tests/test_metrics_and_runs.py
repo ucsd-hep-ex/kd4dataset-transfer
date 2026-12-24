@@ -114,6 +114,21 @@ def test_results_pairs_by_seed(tmp_path, capsys):
     assert 'mean +0.00500 over 2 seed(s), 1 positive' in capsys.readouterr().out
 
 
+
+def test_results_use_a_baseline_copy_when_the_original_has_no_result(tmp_path):
+    def write(run_id, acc):
+        os.makedirs(tmp_path / run_id)
+        json.dump({'n': 10, 'accuracy': acc, 'auc': 0.9}, open(tmp_path / run_id / 'metrics.json', 'w'))
+    write('kd1m-dw0.9-t1-s1', 0.62), write('kd1m-dw0-t1-s1-a100', 0.60)
+    rows = {r['id']: r for r in runs.results(runs.select(['kd1m']), str(tmp_path))}
+    assert rows['kd1m-dw0.9-t1-s1']['baseline'] == 'kd1m-dw0-t1-s1-a100'
+    assert rows['kd1m-dw0.9-t1-s1']['diff_accuracy'] == pytest.approx(0.02)
+    # the original counts when it has a result
+    write('kd1m-dw0-t1-s1', 0.61)
+    rows = {r['id']: r for r in runs.results(runs.select(['kd1m']), str(tmp_path))}
+    assert rows['kd1m-dw0.9-t1-s1']['baseline'] == 'kd1m-dw0-t1-s1'
+    assert 'diff_accuracy' not in rows['kd1m-dw0-t1-s1-a100']
+
 def test_split_root_keeps_every_jet_in_order(tmp_path):
     import importlib.util
     import uproot

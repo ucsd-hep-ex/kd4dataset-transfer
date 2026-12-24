@@ -62,6 +62,7 @@ class Run:
     use_amp: bool = True
     extra: tuple = ()                   # extra weaver arguments
     train_dir: str = ''                 # '' = data_dir/train_100M; otherwise a directory under site.derived_dir
+    copy_of: str = ''                   # same run under another id (other GPU type); the first copy to start counts
 
     def out_dir(self, site):
         return '%s/%s' % (site.out_root, self.id)
@@ -221,7 +222,8 @@ def baseline_of(run, registry=None):
         return (r.network, r.data_config, option(r, 'seed'), r.train_dir, r.train_glob, r.test_glob, r.batch_size, r.start_lr,
                 r.num_epochs, r.samples_per_epoch, r.samples_per_epoch_val, r.use_amp, r.extra,
                 tuple(kv for kv in r.options if kv[0] not in ('distill_weight', 'temp')))
-    hits = [b for b in (registry or RUNS).values() if option(b, 'distill_weight', 0) == 0 and key(b) == key(run)]
+    hits = [b for b in (registry or RUNS).values()
+            if option(b, 'distill_weight', 0) == 0 and not b.copy_of and key(b) == key(run)]
     return hits[0] if len(hits) == 1 else None
 
 
@@ -250,6 +252,11 @@ def results(selected, root=RESULTS_URL, registry=None):
         if base is not None:
             bm = read_metrics(root, base.id)
             row['baseline'] = base.id
+            if not bm:      # a copy of the baseline that ran in its place (prereg amendment 3)
+                for c in (registry or RUNS).values():
+                    if c.copy_of == base.id and (cm := read_metrics(root, c.id)):
+                        bm, row['baseline'] = cm, c.id
+                        break
             if m and bm:
                 row['diff_accuracy'] = m['accuracy'] - bm['accuracy']
                 row['diff_auc'] = m['auc'] - bm['auc']

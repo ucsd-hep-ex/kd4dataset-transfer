@@ -64,6 +64,9 @@ for _s in (1, 2, 3, 4, 5):
 for _s in (1, 2):
     _base = RUNS['kd1m-dw0-t1-s%d' % _s]
     register(dataclasses.replace(_base, id=_base.id + '-a100', note=_base.note + ', A100 copy', copy_of=_base.id))
+# A100 copy of the seed-5 KD run, queued again for 4 h after an eviction (prereg amendment 4)
+_kd = RUNS['kd1m-dw0.9-t1-s5']
+register(dataclasses.replace(_kd, id=_kd.id + '-a100', note=_kd.note + ', A100 copy', copy_of=_kd.id))
 
 # --- base10m: two more baseline seeds at 10M jets, to measure seed noise next to sanity-dw0-s1 -----------------
 for _s in (2, 3):

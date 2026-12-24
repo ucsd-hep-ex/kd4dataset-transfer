@@ -127,7 +127,14 @@ def test_results_use_a_baseline_copy_when_the_original_has_no_result(tmp_path):
     write('kd1m-dw0-t1-s1', 0.61)
     rows = {r['id']: r for r in runs.results(runs.select(['kd1m']), str(tmp_path))}
     assert rows['kd1m-dw0.9-t1-s1']['baseline'] == 'kd1m-dw0-t1-s1'
-    assert 'diff_accuracy' not in rows['kd1m-dw0-t1-s1-a100']
+    assert 'kd1m-dw0-t1-s1-a100' not in rows      # one row per run: the copy drops out once the original counts
+    # a KD copy stands in for its original, and is never counted twice
+    write('kd1m-dw0-t1-s5', 0.60), write('kd1m-dw0.9-t1-s5-a100', 0.63)
+    rows = {r['id']: r for r in runs.results(runs.select(['kd1m']), str(tmp_path))}
+    assert 'kd1m-dw0.9-t1-s5' not in rows and rows['kd1m-dw0.9-t1-s5-a100']['diff_accuracy'] == pytest.approx(0.03)
+    write('kd1m-dw0.9-t1-s5', 0.62)
+    rows = {r['id']: r for r in runs.results(runs.select(['kd1m']), str(tmp_path))}
+    assert 'kd1m-dw0.9-t1-s5-a100' not in rows and rows['kd1m-dw0.9-t1-s5']['diff_accuracy'] == pytest.approx(0.02)
 
 def test_split_root_keeps_every_jet_in_order(tmp_path):
     import importlib.util

@@ -261,7 +261,18 @@ def results(selected, root=RESULTS_URL, registry=None):
                 row['diff_accuracy'] = m['accuracy'] - bm['accuracy']
                 row['diff_auc'] = m['auc'] - bm['auc']
         rows.append(row)
-    return rows
+    # copies (prereg amendments 3 and 4): one row per run, the original if it has a result, else its copy
+    by_id = {x['id']: x for x in rows}
+    reg = registry or RUNS
+    keep = []
+    for x in rows:
+        r = reg[x['id']]
+        if r.copy_of and r.copy_of in by_id and (by_id[r.copy_of]['metrics'] or not x['metrics']):
+            continue
+        if not x['metrics'] and any(c.copy_of == r.id and by_id.get(c.id, {}).get('metrics') for c in reg.values()):
+            continue
+        keep.append(x)
+    return keep
 
 
 def print_results(rows):

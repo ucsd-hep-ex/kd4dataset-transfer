@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kd4dataset_transfer import registry, runs as R  # noqa: E402,F401
 
 E = html.escape
-A100_CAP = 2
+A100_CAP = 7               # owner, 2026-12-24: 5 more than the standing 2, until they say stop
 PENDING_ALERT_H = 3        # a pod pending longer than this is reported by --check
 STALE_LOG_MIN = 30         # a running pod whose train.log has not changed for this long is reported
 
@@ -150,7 +150,7 @@ def gates():
                     '%d of 2 runs finished' % (bool(a) + bool(b)), 'waiting'))
     rows = [x for x in R.results(R.select(['kd1m'])) if x['distill_weight']]
     diffs = [x['diff_accuracy'] for x in rows if 'diff_accuracy' in x]
-    if diffs and len(diffs) == 5:
+    if len(diffs) == 5:
         mean = sum(diffs) / 5
         verdict = ('KD helps' if all(x > 0 for x in diffs) and mean >= 0.002 else
                    'KD hurts' if all(x < 0 for x in diffs) else 'no evidence')

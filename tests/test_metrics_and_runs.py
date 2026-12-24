@@ -84,6 +84,7 @@ def test_command_line(tmp_path):
     assert "teacher_ckpt" in script and runs.NRP.teacher_ckpt in script
     assert job['spec']['template']['spec']['volumes'][1]['configMap']['name'] == configmap['metadata']['name']
     assert job['spec']['template']['spec']['containers'][0]['image'] == runs.IMAGE
+    assert job['spec']['podFailurePolicy']['rules'][0] == {'action': 'Ignore', 'onPodConditions': [{'type': 'DisruptionTarget'}]}
     other = cli('manifest', 'smoke-kd-s1', '--out', str(tmp_path / 'o'), '--image', 'example/img:1').split()
     assert list(yaml.safe_load_all(open(other[0])))[1]['spec']['template']['spec']['containers'][0]['image'] == 'example/img:1'
 

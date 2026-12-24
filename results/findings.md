@@ -109,10 +109,30 @@ Smoke runs on A100s (`dw=0.5, T=1`, 400 steps on 1M jets, test on 1M jets of `te
   (51.2M samples plus a 5M test), about 1.8 h for a `kd1m` run (30.7M). No number yet for RTX 3090, A10
   or 4090 cards (`smoke-kd-s1` still waiting for one).
 
+## 2026-12-24: sanity gate passed, the new code path reproduces the reference student
+
+Both runs: 10M training jets (`train_100M/*_00[0-9].root`), 20 epochs, test on 5M jets (`test_20M/*_10[0-4].root`),
+one A100 each, image `pytorch/pytorch:2.16.0-cuda13.2-cudnn9-runtime`. Numbers from `metrics.json`, saved in
+`results/sanity.json`.
+
+| Run | Path | Test accuracy | Test AUC |
+|---|---|---|---|
+| `sanity-ref-kin-s1` | upstream `example_ParticleTransformer.py`, `JetClass_kin.yaml` | 0.73629 | 0.96312 |
+| `sanity-dw0-s1` | `kd_part.py` with `distill_weight=0`, `JetClass_full.yaml`, kinematic features selected by name | 0.73662 | 0.96318 |
+
+- Difference +0.00033 accuracy (gate: at most 0.005 in either direction). Passed. The `distill_weight=0` path is
+  a faithful baseline, which is the experiment the project page asked for ("setting DW=0 doesn't recover the
+  performance of purely supervised learning"): with the 2025 bugs fixed, it does.
+- No `nan` in either log. `sanity-dw0-s1` is also the seed-1 baseline for `kd10m`.
+- Under prereg amendment 2 the A100 copy started first (05:48Z); the 3090/A10/4090 copy was deleted unstarted.
+
+Cluster note: NRP nodes went `NotReady` repeatedly on the night of 2026-12-23/24 and evicted `kd1m` pods
+(8 evictions in about 2 hours). Evictions restart a run from scratch; they do not change results. Manifests now
+carry a `podFailurePolicy` that ignores such disruptions, and jobs that ran out of attempts through evictions
+only are resubmitted unchanged (owner's OK, 2026-12-24).
+
 ## Not yet known
 
-- Whether `distill_weight=0` through `kd_part.py`, trained from scratch, reaches the reference accuracy at
-  matched budget (`sanity` group; needs a GPU).
 - Whether KD improves the reference ParT student, and up to which training size (`kd1m`, then `kd10m`).
 - Whether a distilled student transfers better to TopLandscape (not registered yet).
 - Why the 2025 `kin_mean` evaluation gave 0.4420 (suspected train/evaluation fill mismatch; not checked).

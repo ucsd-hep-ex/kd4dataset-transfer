@@ -1,0 +1,52 @@
+[
+ {
+  "id": "sanity-ref-kin-s1",
+  "group": "sanity",
+  "distill_weight": 0,
+  "temp": null,
+  "seed": null,
+  "metrics": {
+   "n": 5000000,
+   "accuracy": 0.7362854,
+   "auc": 0.9631211995235556,
+   "rej_Hbb_50": 545.8515283842795,
+   "rej_Hcc_50": 308.26140567200986,
+   "rej_Hgg_50": 96.37625289128759,
+   "rej_H4q_50": 588.2352941176471,
+   "rej_Hqql_99": 14.177157763411591,
+   "rej_Zqq_50": 154.17823003391922,
+   "rej_Wqq_50": 228.20629849383846,
+   "rej_Tbqq_50": 866.5511265164644,
+   "rej_Tbl_99.5": 21.65720968510417
+  }
+ },
+ {
+  "id": "sanity-dw0-s1",
+  "group": "sanity",
+  "distill_weight": 0,
+  "temp": 2,
+  "seed": 1,
+  "metrics": {
+   "n": 5000000,
+   "accuracy": 0.7366198,
+   "auc": 0.9631794630058668,
+   "rej_Hbb_50": 555.5555555555555,
+   "rej_Hcc_50": 316.25553447185325,
+   "rej_Hgg_50": 96.59969088098919,
+   "rej_H4q_50": 585.4800936768149,
+   "rej_Hqql_99": 14.211408919080238,
+   "rej_Zqq_50": 154.320987654321,
+   "rej_Wqq_50": 227.0663033605813,
+   "rej_Tbqq_50": 856.1643835616438,
+   "rej_Tbl_99.5": 21.670350626273134
+  }
+ },
+ {
+  "id": "sanity-ref-kin-s1-gpu",
+  "group": "sanity",
+  "distill_weight": 0,
+  "temp": null,
+  "seed": null,
+  "metrics": null
+ }
+]

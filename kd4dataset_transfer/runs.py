@@ -181,6 +181,8 @@ def manifest(run, site=NRP, gpu='a100', image=IMAGE,
         'metadata': {'name': job_name, 'labels': {'app': 'zz-kd4dt', 'kd4dt-group': run.group}},
         'spec': {
             'backoffLimit': 2, 'ttlSecondsAfterFinished': 86400,
+            # a node going NotReady evicts the pod; such disruptions must not use up the 3 attempts
+            'podFailurePolicy': {'rules': [{'action': 'Ignore', 'onPodConditions': [{'type': 'DisruptionTarget'}]}]},
             'template': {'metadata': {'labels': {'app': 'zz-kd4dt'}}, 'spec': {
                 'restartPolicy': 'Never',
                 'containers': [{

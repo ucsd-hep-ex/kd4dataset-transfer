@@ -15,7 +15,9 @@ Distillation for Dataset Transfer".
 - 2026-12-24: `smoke-kd-s1-a100` passed on an A100 (teacher loaded strictly, teacher_acc 0.87, KD loss
   positive and falling, no nan, metrics.json written; 5,215 training jets/s). Image switched to
   `pytorch/pytorch:2.16.0-cuda13.2-cudnn9-runtime`. `kd1m` now trains on split files (prereg amendment 1).
-  Next steps, in order: `sanity`, `kd1m`, then `kd10m` with `base10m`. `HANDOFF.md` has the commands;
+- 2026-12-24: `sanity` gate passed (reference 0.73629, `dw=0` path 0.73662 test accuracy on 5M jets).
+  `kd1m` (10 runs) queued on 3090/A10/4090 cards since 2026-12-24 04:20Z; evicted jobs are resubmitted unchanged.
+  Next steps, in order: `kd1m` result, then `kd10m` with `base10m` if KD helps. `HANDOFF.md` has the commands;
   `results/prereg/2026-12-23-gpu-plan.md` has the gates.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 

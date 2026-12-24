@@ -131,6 +131,22 @@ Cluster note: NRP nodes went `NotReady` repeatedly on the night of 2026-12-23/24
 carry a `podFailurePolicy` that ignores such disruptions, and jobs that ran out of attempts through evictions
 only are resubmitted unchanged (owner's OK, 2026-12-24).
 
+## 2026-12-24: reference line, public kinematics-only ParT on the same 5M test jets
+
+Public `ParT_kin.pt` (sha256 `a123c697...`, trained on 100M jets), upstream network, `JetClass_kin.yaml`, scored on
+`test_20M/*_10[0-4].root` (5,000,000 jets, the test set of `sanity` and `kd1m`). Job `zz-kd4dt-eval-partkin-test5m-a100`,
+outputs in `/kd4dt-vol/zz-kd4dt/eval/partkin-test5m-a100/`, numbers in `results/partkin_test5m.json`.
+
+| Model | Training jets | Test accuracy | Test AUC |
+|---|---|---|---|
+| Public `ParT_kin.pt` | 100M | 0.74547 | 0.96553 |
+| `sanity-dw0-s1` | 10M | 0.73662 | 0.96318 |
+| `kd1m` baselines (seeds 3, 4, 5) | 1M | 0.71426 to 0.71519 | 0.95701 to 0.95720 |
+
+- Agrees with the 0.7446 measured on 100k validation jets. The baselines fall short of it by the amount expected
+  from 10 and 100 times less training data, not from a defect (the `sanity` gate matched the upstream network at
+  equal data).
+
 ## Not yet known
 
 - Whether KD improves the reference ParT student, and up to which training size (`kd1m`, then `kd10m`).

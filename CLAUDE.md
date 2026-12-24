@@ -65,6 +65,7 @@ uv run python tests/update_snapshot.py                        # after adding run
 - No keys or tokens in the repository, in manifests or in chat.
 - GPU limit (owner, 2026-12-23): at most 2 A100s at a time, pending pods included; no limit on other GPU
   types. Render with `--gpu gpu` unless a whole pair fits on the two A100s.
+  Temporary (owner, 2026-12-24): 5 more A100s, 7 in all, until the owner says stop.
 - Do not edit the Notion project page (owner, 2026-12-23). Results go to `results/findings.md`.
 
 ## Compute (NRP Nautilus)

@@ -1,0 +1,316 @@
+"""Daily report: state of every launched run, live progress, finished numbers, gates, GPU use, commits.
+
+    uv run python scripts/daily_report.py --out report.html [--notes notes.md] [--hours 24]
+    uv run python scripts/daily_report.py --check           # problems only, one per line; exit 1 if any
+
+Sources (read-only): `kubectl get jobs,pods -l app=zz-kd4dt` in the current context, `train.log` and
+`metrics.json` of each run from the volume's web endpoint, the run registry, and `git log` of the
+current branch. --notes adds a short hand-written section at the top (blank lines separate paragraphs,
+lines starting with "- " become a list). Writes one self-contained HTML page.
+"""
+import argparse
+import datetime as dt
+import email.utils
+import html
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from kd4dataset_transfer import registry, runs as R  # noqa: E402,F401
+
+E = html.escape
+A100_CAP = 2
+PENDING_ALERT_H = 3        # a pod pending longer than this is reported by --check
+STALE_LOG_MIN = 30         # a running pod whose train.log has not changed for this long is reported
+
+
+def fetch(url, head=False):
+    try:
+        req = urllib.request.Request(url, method='HEAD' if head else 'GET')
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return (r.headers if head else r.read().decode('utf-8', 'replace'))
+    except Exception:  # noqa: BLE001: a missing file is a normal state here
+        return None
+
+
+def kube():
+    """Jobs and pods of the project, or an error string."""
+    try:
+        out = subprocess.run(['kubectl', 'get', 'jobs,pods', '-l', 'app=zz-kd4dt', '-o', 'json'],
+                             capture_output=True, text=True, timeout=60)
+        if out.returncode:
+            return None, out.stderr.strip()[-300:]
+        return json.loads(out.stdout)['items'], ''
+    except Exception as ex:  # noqa: BLE001
+        return None, str(ex)
+
+
+def ts(s):
+    return dt.datetime.fromisoformat(s.replace('Z', '+00:00')) if s else None
+
+
+def job_states(items, now):
+    """run id -> state dict, from Kubernetes objects (finished jobs disappear after a day)."""
+    by_job = {}
+    for it in items or []:
+        if it['kind'] == 'Job':
+            st = it['status']
+            state = ('done' if st.get('succeeded') else 'failed' if any(
+                c['type'] == 'Failed' and c['status'] == 'True' for c in st.get('conditions', [])) else 'active')
+            by_job[it['metadata']['name']] = {'state': state, 'failed_attempts': st.get('failed', 0), 'pods': []}
+    for it in items or []:
+        if it['kind'] == 'Pod':
+            job = it['metadata'].get('labels', {}).get('job-name')
+            if job in by_job:
+                res = it['spec']['containers'][0].get('resources', {}).get('requests', {})
+                gpu = 'A100' if 'nvidia.com/a100' in res else 'GPU' if 'nvidia.com/gpu' in res else 'CPU'
+                cond = {c['type']: c for c in it['status'].get('conditions', [])}
+                by_job[job]['pods'].append({
+                    'phase': it['status']['phase'], 'gpu': gpu, 'node': it['spec'].get('nodeName', ''),
+                    'created': ts(it['metadata']['creationTimestamp']),
+                    'why': cond.get('PodScheduled', {}).get('message', '') if it['status']['phase'] == 'Pending' else ''})
+    out = {}
+    for r in R.RUNS.values():
+        name = 'zz-kd4dt-%s' % r.id.lower().replace('_', '-').replace('.', 'p')
+        if name in by_job:
+            j = by_job[name]
+            pod = max(j['pods'], key=lambda p: p['created']) if j['pods'] else None
+            if j['state'] == 'active' and pod:
+                j['state'] = 'queued' if pod['phase'] == 'Pending' else 'running'
+            j['pod'] = pod
+            out[r.id] = j
+    return out
+
+
+def parse_log(text, run):
+    """Progress, speed and the last validation metric from a train.log."""
+    t = re.sub(r'\x1b\[[0-9;]*m', '', text).replace('\r', '\n')
+    lines = t.split('\n')
+    train_speed = [float(m.group(1)) for i, l in enumerate(lines) if (m := re.search(r'avg\. speed ([\d.]+) entries/s', l))
+                   and i + 1 < len(lines) and 'Train AvgLoss' in lines[i + 1]]
+    vals = re.findall(r'Epoch #(\d+): Current validation metric: ([\d.]+) \(best: ([\d.]+)\)', t)
+    kd = re.findall(r'KD step \d+: CE=[\d.]+ KD=([\d.]+) teacher_acc=([\d.]+)', t)
+    test = re.findall(r'Test metric ([\d.]+)', t)
+    return {
+        'epochs_done': len(vals), 'epochs': run.num_epochs, 'speed': train_speed[-1] if train_speed else None,
+        'val': float(vals[-1][1]) if vals else None, 'best_val': float(vals[-1][2]) if vals else None,
+        'teacher_acc': float(kd[-1][1]) if kd else None, 'kd': float(kd[-1][0]) if kd else None,
+        'test': float(test[-1]) if test else None, 'nan': bool(re.search(r'\bnan\b', t, re.I)),
+        'error': next((l.strip()[:200] for l in lines if re.match(r'\w*(Error|Exception):', l.strip())), ''),
+    }
+
+
+def collect(now):
+    items, kerr = kube()
+    jobs = job_states(items, now)
+    listing = fetch(R.RESULTS_URL + '/') or ''
+    on_volume = set(re.findall(r'href="([^"/?][^"]*)/"', listing))
+    rows = []
+    for r in R.RUNS.values():
+        if r.id not in on_volume and r.id not in jobs:
+            continue
+        log = fetch('%s/%s/train.log' % (R.RESULTS_URL, r.id))
+        hdr = fetch('%s/%s/train.log' % (R.RESULTS_URL, r.id), head=True)
+        mod = email.utils.parsedate_to_datetime(hdr['Last-Modified']) if hdr and hdr.get('Last-Modified') else None
+        info = parse_log(log, r) if log else {}
+        m = R.read_metrics(R.RESULTS_URL, r.id)
+        j = jobs.get(r.id)
+        state = 'done' if m else (j['state'] if j else 'stopped')
+        rows.append({'run': r, 'state': state, 'job': j, 'log': info, 'log_mod': mod, 'metrics': m,
+                     'interrupted': sorted(d for d in on_volume if d.startswith(r.id + '.interrupted-'))})
+    return rows, jobs, kerr
+
+
+def eta_h(row):
+    lg, r = row['log'], row['run']
+    if row['state'] != 'running' or not lg.get('speed'):
+        return None
+    left = (lg['epochs'] - lg['epochs_done']) * r.samples_per_epoch
+    return left / lg['speed'] / 3600
+
+
+def gates():
+    """Each preregistered gate whose runs have any result, as (name, rule, status text, verdict)."""
+    out = []
+    res = {x['id']: x for x in R.results(R.select(['sanity']))}
+    # two copies of the reference run (prereg amendment 2): whichever has a result counts
+    a = res['sanity-ref-kin-s1']['metrics'] or res.get('sanity-ref-kin-s1-gpu', {}).get('metrics')
+    b = res['sanity-dw0-s1']['metrics']
+    if a and b:
+        d = b['accuracy'] - a['accuracy']
+        out.append(('sanity', 'test accuracies differ by at most 0.005',
+                    'dw0 %.4f vs reference %.4f: difference %+.4f' % (b['accuracy'], a['accuracy'], d),
+                    'pass' if abs(d) <= 0.005 else 'fail'))
+    else:
+        out.append(('sanity', 'test accuracies differ by at most 0.005',
+                    '%d of 2 runs finished' % (bool(a) + bool(b)), 'waiting'))
+    rows = [x for x in R.results(R.select(['kd1m'])) if x['distill_weight']]
+    diffs = [x['diff_accuracy'] for x in rows if 'diff_accuracy' in x]
+    if diffs and len(diffs) == 5:
+        mean = sum(diffs) / 5
+        verdict = ('KD helps' if all(x > 0 for x in diffs) and mean >= 0.002 else
+                   'KD hurts' if all(x < 0 for x in diffs) else 'no evidence')
+        out.append(('kd1m', 'all 5 paired differences positive and mean at least +0.002',
+                    'differences %s, mean %+.4f' % (' '.join('%+.4f' % x for x in diffs), mean), verdict))
+    else:
+        out.append(('kd1m', 'all 5 paired differences positive and mean at least +0.002',
+                    '%d of 5 pairs finished' % len(diffs), 'waiting'))
+    return out
+
+
+def problems(rows, jobs, kerr, now):
+    p = []
+    if kerr:
+        p.append('kubectl failed: %s' % kerr)
+    a100 = sum(1 for j in jobs.values() if j.get('pod') and j['pod']['gpu'] == 'A100' and j['state'] in ('queued', 'running'))
+    if a100 > A100_CAP:
+        p.append('%d A100 pods running or pending, cap is %d' % (a100, A100_CAP))
+    for row in rows:
+        rid, j, lg = row['run'].id, row['job'], row['log']
+        if row['state'] == 'failed':
+            p.append('%s failed (%d attempts)%s' % (rid, j['failed_attempts'], ': ' + lg['error'] if lg.get('error') else ''))
+        if row['state'] == 'queued' and (now - j['pod']['created']).total_seconds() > PENDING_ALERT_H * 3600:
+            p.append('%s pending for %.0f h' % (rid, (now - j['pod']['created']).total_seconds() / 3600))
+        if row['state'] == 'running' and row['log_mod'] and (now - row['log_mod']).total_seconds() > STALE_LOG_MIN * 60:
+            p.append('%s running but train.log unchanged for %.0f min' % (rid, (now - row['log_mod']).total_seconds() / 60))
+        if lg.get('nan'):
+            p.append('%s: nan in train.log' % rid)
+        if lg.get('teacher_acc') is not None and lg['teacher_acc'] < 0.8:
+            p.append('%s: teacher_acc %.3f below 0.80' % (rid, lg['teacher_acc']))
+    return p
+
+
+def commits(hours):
+    out = subprocess.run(['git', 'log', '--since=%d hours ago' % hours, '--format=%h%x09%ad%x09%s', '--date=format:%b %d %H:%M'],
+                         capture_output=True, text=True, cwd=R.REPO)
+    return [l.split('\t', 2) for l in out.stdout.splitlines() if l.strip()]
+
+
+def notes_html(text):
+    out, items = [], []
+    for block in re.split(r'\n\s*\n', text.strip()):
+        lines = block.strip().splitlines()
+        if all(l.startswith('- ') for l in lines):
+            out.append('<ul>%s</ul>' % ''.join('<li>%s</li>' % E(l[2:]) for l in lines))
+        else:
+            out.append('<p>%s</p>' % E(' '.join(lines)))
+    return ''.join(out)
+
+
+CSS = """
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1726);--ink:light-dark(#10223a,#e6eef7);--sky:light-dark(#4fb3e8,#1d4f73);
+--band-ink:light-dark(#0b1726,#f2f8fd);--mute:light-dark(#4d5f75,#9fb2c7);--line:light-dark(#d9e3ec,#22364d);--hot:#ff7a1a;
+--ok:light-dark(#0f7a4a,#5fd39a);--bad:light-dark(#c2410c,#ff9b5c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.w{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:var(--sky);color:var(--band-ink);padding:28px 0 30px}
+h1,h2{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,5vw,46px);max-width:24ch}h2{font-size:24px;margin:36px 0 12px}
+.sub{margin:10px 0 22px;font-size:15px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kpi{background:light-dark(rgba(255,255,255,.55),rgba(0,0,0,.25));padding:12px 14px;border-radius:8px}
+.kpi b{display:block;font:600 34px/1.1 Outfit,Inter,sans-serif}.kpi span{font-size:14px}
+.kpi.hot b{color:var(--hot)}
+.notes{border-left:4px solid var(--hot);padding:2px 0 2px 16px;margin-top:24px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px}td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:4px;min-width:80px}.bar i{display:block;height:100%;background:var(--sky)}
+.st{font-weight:600}.st.failed,.v-fail,.v-hurts{color:var(--bad)}.st.done,.v-pass,.v-helps{color:var(--ok)}.st.running{color:var(--hot)}
+.prob li{color:var(--bad)}.mute{color:var(--mute);font-size:14px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}footer{margin:40px 0 30px}
+@media(max-width:600px){table{font-size:13px}.scroll .name{position:sticky;inset-inline-start:0;width:36vw;background:var(--bg)}}
+"""
+
+
+def build(rows, jobs, kerr, now, hours, notes=''):
+    probs = problems(rows, jobs, kerr, now)
+    gs = gates()
+    count = {s: sum(1 for r in rows if r['state'] == s) for s in ('running', 'queued', 'done', 'failed')}
+    a100 = sum(1 for j in jobs.values() if j.get('pod') and j['pod']['gpu'] == 'A100' and j['state'] in ('queued', 'running'))
+    open_gate = next((g for g in gs if g[3] == 'waiting'), None)
+    if probs:
+        title = '%d problem%s need%s a look' % (len(probs), 's' * (len(probs) > 1), '' if len(probs) > 1 else 's')
+    elif count['running']:
+        title = '%d run%s training, no problems' % (count['running'], 's' * (count['running'] > 1))
+    else:
+        title = 'Nothing training right now'
+    local = now.astimezone()
+    kpis = [(count['running'], 'training'), (count['queued'], 'waiting for a GPU'), (count['done'], 'finished'),
+            (count['failed'], 'failed'), ('%d/%d' % (a100, A100_CAP), 'A100s in use')]
+    trs = []
+    for row in sorted(rows, key=lambda x: (['failed', 'running', 'queued', 'done', 'stopped'].index(x['state']), x['run'].id)):
+        r, lg, m, j = row['run'], row['log'], row['metrics'], row['job']
+        pct = 100 * lg.get('epochs_done', 0) / max(lg.get('epochs', 1), 1)
+        eta = eta_h(row)
+        where = (j['pod']['gpu'] + (' ' + j['pod']['node'].split('.')[0] if j['pod']['node'] else '')) if j and j.get('pod') else ''
+        prog = ('%d/%d epochs<div class="bar"><i style="width:%.0f%%"></i></div>' % (lg['epochs_done'], lg['epochs'], pct)
+                if lg else '')
+        trs.append('<tr><td class="name"><code>%s</code><div class="mute">%s</div></td><td class="st %s">%s</td><td>%s</td>'
+                   '<td class="n">%s</td><td class="n">%s</td><td class="n">%s</td><td class="n">%s</td><td class="n">%s</td></tr>' % (
+                       E(r.id), E(r.group), row['state'], row['state'], E(where), prog,
+                       '%.0f' % lg['speed'] if lg.get('speed') else '',
+                       '%.4f' % lg['best_val'] if lg.get('best_val') is not None else '',
+                       '%.4f / %.3f' % (m['accuracy'], m['auc']) if m else '',
+                       '%.1f h' % eta if eta is not None else ''))
+    g_html = ''.join('<tr><td><code>%s</code></td><td>%s</td><td>%s</td><td class="st v-%s">%s</td></tr>' % (
+        E(g[0]), E(g[1]), E(g[2]), g[3].split()[-1], E(g[3])) for g in gs)
+    cm = commits(hours)
+    return """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>kd4dt daily report</title>
+<meta name="claude:search" content="Daily status report for a knowledge-distillation experiment on a GPU cluster. It lists each training run with its state, progress bar, speed and accuracy, checks preregistered decision gates, and shows GPU use and recent commits. A plain run tracker or experiment dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Outfit:wght@600&display=swap" rel="stylesheet">
+<style>%s</style></head><body>
+<header><div class="w"><h1>%s</h1><p class="sub">kd4dataset-transfer · %s · next gate: %s</p>
+<div class="kpis">%s</div>%s</div></header>
+<main class="w">
+%s
+<h2>Runs</h2><div class="scroll"><table><thead><tr><th>Run</th><th>State</th><th>Where</th><th>Progress</th><th>Jets/s</th><th>Best val.</th><th>Test acc. / AUC</th><th>Left</th></tr></thead><tbody>%s</tbody></table></div>
+<p class="mute">Jets/s is the last training epoch's <code>avg. speed</code>; "left" assumes that speed for the remaining epochs, without the test pass. Test numbers are rescored from <code>pred.root</code> (<code>metrics.json</code>).</p>
+<h2>Gates (results/prereg/2026-12-23-gpu-plan.md)</h2><div class="scroll"><table><thead><tr><th>Step</th><th>Rule</th><th>Now</th><th>Verdict</th></tr></thead><tbody>%s</tbody></table></div>
+<h2>Commits in the last %d hours</h2>%s
+</main><footer class="w mute">Generated %s from kubectl (context namespace), the volume at %s and the run registry.%s</footer></body></html>""" % (
+        CSS, E(title), local.strftime('%a %b %d, %H:%M %Z'),
+        E('%s (%s)' % (open_gate[0], open_gate[2])) if open_gate else 'none open',
+        ''.join('<div class="kpi%s"><b>%s</b><span>%s</span></div>' % (' hot' if (lab == 'failed' and v) else '', v, lab)
+                for v, lab in kpis),
+        '<div class="notes">%s</div>' % notes_html(notes) if notes.strip() else '',
+        '<h2>Problems</h2><ul class="prob">%s</ul>' % ''.join('<li>%s</li>' % E(x) for x in probs) if probs else '',
+        ''.join(trs) or '<tr><td colspan="8">No launched runs.</td></tr>', g_html, hours,
+        '<ul>%s</ul>' % ''.join('<li><code>%s</code> %s · %s</li>' % (E(h), E(d), E(s)) for h, d, s in cm) if cm
+        else '<p class="mute">None.</p>',
+        local.strftime('%Y-%m-%d %H:%M %Z'), E(R.RESULTS_URL),
+        ' kubectl error: %s' % E(kerr) if kerr else '')
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--out')
+    ap.add_argument('--notes')
+    ap.add_argument('--hours', type=int, default=24)
+    ap.add_argument('--check', action='store_true')
+    args = ap.parse_args(argv)
+    now = dt.datetime.now(dt.timezone.utc)
+    rows, jobs, kerr = collect(now)
+    if args.check:
+        p = problems(rows, jobs, kerr, now)
+        print('\n'.join(p) if p else 'OK')
+        return 1 if p else 0
+    notes = open(args.notes).read() if args.notes else ''
+    page = build(rows, jobs, kerr, now, args.hours, notes)
+    with open(args.out, 'w') as f:
+        f.write(page)
+    states = {}
+    for r in rows:
+        states[r['state']] = states.get(r['state'], 0) + 1
+    print('wrote %s: %s' % (args.out, ', '.join('%d %s' % (v, k) for k, v in sorted(states.items()))))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

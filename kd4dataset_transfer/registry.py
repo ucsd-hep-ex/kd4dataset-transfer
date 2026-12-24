@@ -22,6 +22,11 @@ register(
     Run('sanity-dw0-s1', 'sanity', 'kd_part.py, distill_weight=0, 10M jets (also the KD baseline, seed 1)',
         train_glob=TRAIN_10M, test_glob=TEST_5M, **kd(0, 2, 1)),
 )
+# the same reference run under its own id, queued on a 3090/A10/4090 while sanity-ref-kin-s1 waits for an A100;
+# the copy that starts first counts and the other is deleted (prereg amendment 2)
+register(Run('sanity-ref-kin-s1-gpu', 'sanity', 'same as sanity-ref-kin-s1, rendered with --gpu gpu',
+             network='example_ParticleTransformer.py', data_config='JetClass_kin.yaml', train_glob=TRAIN_10M,
+             test_glob=TEST_5M))
 
 # --- kd10m: first real KD runs, 10M jets, paired with sanity-dw0-s1 by seed -----------------------------------
 for _dw in (0.5, 0.9):

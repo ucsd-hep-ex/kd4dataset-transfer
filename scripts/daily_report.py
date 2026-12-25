@@ -119,6 +119,8 @@ def collect(now):
         if r.id not in on_volume and r.id not in jobs:
             continue
         log = fetch('%s/%s/train.log' % (R.RESULTS_URL, r.id), tail=LOG_TAIL_BYTES)
+        if log is None:      # a server that refuses the range (for example 416 on a short file): read the whole file
+            log = fetch('%s/%s/train.log' % (R.RESULTS_URL, r.id))
         hdr = fetch('%s/%s/train.log' % (R.RESULTS_URL, r.id), head=True)
         mod = email.utils.parsedate_to_datetime(hdr['Last-Modified']) if hdr and hdr.get('Last-Modified') else None
         info = parse_log(log, r) if log else {}

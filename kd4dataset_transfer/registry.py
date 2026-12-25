@@ -91,12 +91,13 @@ for _id in ('kd10m-dw0.5-t1-s1', 'kd10m-dw0.5-t2-s1', 'kd10m-dw0.5-t4-s1', 'kd10
             'base10m-dw0-s2', 'teacher1m-full-s1'):
     register(dataclasses.replace(RUNS[_id], id=_id + '-l40', note=RUNS[_id].note + ', L40/L40S copy', copy_of=_id))
 
-# which copy counts, from the watcher logs (prereg amendments 2 to 5): the copy that started while the other was pending
+# which copy counts, from the watcher logs (prereg amendments 2 to 6). For the three kd1m entries the original had
+# run 5 to 7 epochs and been evicted before its copy started: see the note on amendments 3 and 4 in the prereg.
 CHOSEN.update({
     'sanity-ref-kin-s1': 'sanity-ref-kin-s1',          # started 2026-12-24 05:48Z; the -gpu copy deleted unstarted
-    'kd1m-dw0-t1-s1': 'kd1m-dw0-t1-s1-a100',           # copy started 19:55Z, original deleted while pending
-    'kd1m-dw0-t1-s2': 'kd1m-dw0-t1-s2-a100',           # copy started 18:22Z, original deleted while pending
-    'kd1m-dw0.9-t1-s5': 'kd1m-dw0.9-t1-s5-a100',       # copy started 22:41Z, original deleted while pending
+    'kd1m-dw0-t1-s1': 'kd1m-dw0-t1-s1-a100',           # copy started 19:55Z; original evicted at epoch 6, deleted while re-queued
+    'kd1m-dw0-t1-s2': 'kd1m-dw0-t1-s2-a100',           # copy started 18:22Z; original evicted at epoch 5, deleted while re-queued
+    'kd1m-dw0.9-t1-s5': 'kd1m-dw0.9-t1-s5-a100',       # copy started 22:41Z; original evicted at epoch 5, deleted while re-queued
     # prereg amendment 6 (2026-12-25): the originals started first; the pending -l40 copies were deleted
     'kd10m-dw0.5-t1-s1': 'kd10m-dw0.5-t1-s1',          # original started by 05:59Z
     'kd10m-dw0.5-t2-s1': 'kd10m-dw0.5-t2-s1',          # original started by 06:37Z
@@ -104,7 +105,8 @@ CHOSEN.update({
     'kd10m-dw0.9-t2-s1': 'kd10m-dw0.9-t2-s1',          # original started by 06:37Z
     'kd10m-dw0.9-t1-s1': 'kd10m-dw0.9-t1-s1',          # original started by 07:06Z
     'base10m-dw0-s2': 'base10m-dw0-s2',                # original started by 07:15Z
+    'teacher1m-full-s1': 'teacher1m-full-s1',          # original started by 14:24Z
 })
 
 # originals whose copies are still racing (none started yet); move each to CHOSEN when one starts
-RACING = {'teacher1m-full-s1'}
+RACING = set()

@@ -1,3 +1,6 @@
+import dataclasses
+import functools
+import importlib.util
 import json
 import os
 import subprocess
@@ -138,6 +141,64 @@ def test_results_use_the_recorded_copy_and_never_guess(tmp_path, monkeypatch):
     rows = {r['id']: r for r in runs.results(runs.select(['kd1m']), str(tmp_path))}
     assert rows['kd1m-dw0.9-t1-s1'].get('baseline_unresolved') and 'diff_accuracy' not in rows['kd1m-dw0.9-t1-s1']
     assert rows['kd1m-dw0-t1-s1']['unresolved'] and rows['kd1m-dw0-t1-s1']['metrics'] is None
+
+
+
+def test_split_root_keeps_every_jet_in_order(tmp_path):
+    import importlib.util
+    import uproot
+    from kd4dataset_transfer import synth
+    synth.make_dataset(str(tmp_path / 'data'), jets_per_file=1003, files_per_class=1)
+    src = sorted((tmp_path / 'data').rglob('*.root'))[0]
+    spec = importlib.util.spec_from_file_location('split_root', os.path.join(runs.REPO, 'scripts', 'split_root.py'))
+    split_root = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(split_root)
+    pieces = split_root.split(str(src), str(tmp_path / 'out'), 12)
+    assert [os.path.basename(p) for p in pieces] == ['%s_p%02d.root' % (src.stem, i) for i in range(12)]
+    whole = uproot.open(src)['tree'].arrays()
+    parts = [uproot.open(p)['tree'].arrays() for p in pieces]
+    assert sorted({len(a) for a in parts}) == [83, 84] and sum(len(a) for a in parts) == len(whole)
+    # uproot adds a counter branch n<name> per jagged branch; every original branch is kept
+    assert set(parts[0].fields) - set(whole.fields) <= {'n' + f for f in whole.fields}
+    assert set(whole.fields) <= set(parts[0].fields)
+    import awkward as ak
+    joined = ak.concatenate(parts)
+    for name in whole.fields:
+        assert ak.to_list(joined[name]) == ak.to_list(whole[name]), name
+
+def test_results_do_not_depend_on_selection_order(tmp_path, monkeypatch):
+    def write(run_id, acc):
+        os.makedirs(tmp_path / run_id, exist_ok=True)
+        json.dump({'n': 10, 'accuracy': acc, 'auc': 0.9}, open(tmp_path / run_id / 'metrics.json', 'w'))
+    write('kd1m-dw0.9-t1-s5-a100', 0.63), write('kd1m-dw0-t1-s5', 0.60)
+    # a copy registered in another group must still report its original's group
+    monkeypatch.setitem(runs.RUNS, 'kd1m-dw0.9-t1-s5-a100',
+                        dataclasses.replace(runs.RUNS['kd1m-dw0.9-t1-s5-a100'], group='copies'))
+    orig, copy = runs.RUNS['kd1m-dw0.9-t1-s5'], runs.RUNS['kd1m-dw0.9-t1-s5-a100']
+    for sel in ([orig, copy], [copy, orig], [copy]):
+        rows = runs.results(sel, str(tmp_path))
+        assert len(rows) == 1 and rows[0]['id'] == 'kd1m-dw0.9-t1-s5-a100' and rows[0]['group'] == 'kd1m'
+        assert rows[0]['diff_accuracy'] == pytest.approx(0.03)
+
+
+def test_unresolved_baseline_is_printed(tmp_path, monkeypatch, capsys):
+    monkeypatch.delitem(runs.CHOSEN, 'kd1m-dw0-t1-s1')
+    runs.print_results(runs.results([runs.RUNS['kd1m-dw0.9-t1-s1']], str(tmp_path)))
+    assert 'baseline kd1m-dw0-t1-s1: copy choice not recorded' in capsys.readouterr().out
+
+
+def test_daily_report_sanity_gate_follows_the_recorded_copy(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location(
+        'daily_report', os.path.join(os.path.dirname(__file__), '..', 'scripts', 'daily_report.py'))
+    dr = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dr)
+    for run_id, acc in (('sanity-ref-kin-s1-gpu', 0.736), ('sanity-ref-kin-s1', 0.5), ('sanity-dw0-s1', 0.737)):
+        os.makedirs(tmp_path / run_id, exist_ok=True)
+        json.dump({'n': 10, 'accuracy': acc, 'auc': 0.9}, open(tmp_path / run_id / 'metrics.json', 'w'))
+    monkeypatch.setattr(dr.R, 'results', functools.partial(runs.results, root=str(tmp_path)))
+    monkeypatch.setitem(runs.CHOSEN, 'sanity-ref-kin-s1', 'sanity-ref-kin-s1-gpu')
+    g = {x[0]: x for x in dr.gates()}
+    assert g['sanity'][3] == 'pass' and '0.7360' in g['sanity'][2]
 
 
 def test_every_original_with_copies_has_a_recorded_choice_once_launched():

@@ -139,9 +139,9 @@ def gates():
     """Each preregistered gate whose runs have any result, as (name, rule, status text, verdict)."""
     out = []
     res = {x['id']: x for x in R.results(R.select(['sanity']))}
-    # two copies of the reference run (prereg amendment 2): whichever has a result counts
-    a = res['sanity-ref-kin-s1']['metrics'] or res.get('sanity-ref-kin-s1-gpu', {}).get('metrics')
-    b = res['sanity-dw0-s1']['metrics']
+    # the reference run has a copy (prereg amendment 2); R.chosen says which one counts (amendment 5)
+    a = res.get(R.chosen('sanity-ref-kin-s1') or '', {}).get('metrics')
+    b = res.get(R.chosen('sanity-dw0-s1') or '', {}).get('metrics')
     if a and b:
         d = b['accuracy'] - a['accuracy']
         out.append(('sanity', 'test accuracies differ by at most 0.005',

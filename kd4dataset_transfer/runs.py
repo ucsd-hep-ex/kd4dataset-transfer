@@ -265,11 +265,12 @@ def results(selected, root=RESULTS_URL, registry=None):
             continue
         seen.add(orig)
         cid = chosen(r.id, reg)
-        row = {'id': cid or orig, 'group': r.group, 'distill_weight': option(r, 'distill_weight', 0),
-               'temp': option(r, 'temp'), 'seed': option(r, 'seed'), 'metrics': read_metrics(root, cid) if cid else None}
+        o = reg[orig]       # metadata from the original, whatever order `selected` has
+        row = {'id': cid or orig, 'group': o.group, 'distill_weight': option(o, 'distill_weight', 0),
+               'temp': option(o, 'temp'), 'seed': option(o, 'seed'), 'metrics': read_metrics(root, cid) if cid else None}
         if cid is None:
             row['unresolved'] = True
-        base = baseline_of(reg[orig], reg) if row['distill_weight'] else None
+        base = baseline_of(o, reg) if row['distill_weight'] else None
         if base is not None:
             bid = chosen(base.id, reg)
             row['baseline'] = bid or base.id
@@ -288,7 +289,9 @@ def print_results(rows):
         m = row['metrics']
         print('%-22s %s%s' % (row['id'], 'acc %.5f  auc %.5f' % (m['accuracy'], m['auc']) if m else
                               'copy choice not recorded in CHOSEN' if row.get('unresolved') else 'no metrics.json yet',
-                              '  vs %s: acc %+.5f' % (row['baseline'], row['diff_accuracy']) if 'diff_accuracy' in row else ''))
+                              '  vs %s: acc %+.5f' % (row['baseline'], row['diff_accuracy']) if 'diff_accuracy' in row else
+                              '  baseline %s: copy choice not recorded in CHOSEN' % row['baseline']
+                              if row.get('baseline_unresolved') else ''))
     arms = {}
     for row in rows:
         if 'diff_accuracy' in row:

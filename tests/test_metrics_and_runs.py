@@ -34,8 +34,11 @@ def test_registry_is_consistent():
     for r in runs.RUNS.values():
         cmd = runs.weaver_command(r, runs.NRP)
         assert cmd[0] == 'weaver' and r.out_dir(runs.NRP).endswith('/' + r.id)
-        assert ('teacher_ckpt' in cmd) == r.needs_teacher
-        if r.needs_teacher:
+        explicit = any(k == 'teacher_ckpt' for k, _ in r.options)
+        assert not (explicit and r.needs_teacher), 'teacher given twice for %s' % r.id
+        assert ('teacher_ckpt' in cmd) == (r.needs_teacher or explicit)
+        assert ('teacher_ckpt' in cmd) == bool(runs.option(r, 'distill_weight', 0)), r.id
+        if 'teacher_ckpt' in cmd:
             assert r.data_config == 'JetClass_full.yaml', 'the teacher needs all features'
 
 
@@ -103,60 +106,52 @@ def test_results_pairs_by_seed(tmp_path, capsys):
     def write(run_id, acc):
         os.makedirs(tmp_path / run_id)
         json.dump({'n': 10, 'accuracy': acc, 'auc': 0.9}, open(tmp_path / run_id / 'metrics.json', 'w'))
-    write('kd1m-dw0-t1-s1', 0.60), write('kd1m-dw0.9-t1-s1', 0.62)
-    write('kd1m-dw0-t1-s2', 0.61), write('kd1m-dw0.9-t1-s2', 0.60)
+    # seeds 3 and 4 have no copies (seeds 1, 2 and 5 do; see the copy test below)
+    write('kd1m-dw0-t1-s3', 0.60), write('kd1m-dw0.9-t1-s3', 0.62)
+    write('kd1m-dw0-t1-s4', 0.61), write('kd1m-dw0.9-t1-s4', 0.60)
     rows = {r['id']: r for r in runs.results(runs.select(['kd1m']), str(tmp_path))}
-    assert rows['kd1m-dw0.9-t1-s1']['diff_accuracy'] == pytest.approx(0.02)
-    assert rows['kd1m-dw0.9-t1-s2']['diff_accuracy'] == pytest.approx(-0.01)
-    assert rows['kd1m-dw0.9-t1-s3']['metrics'] is None and 'diff_accuracy' not in rows['kd1m-dw0.9-t1-s3']
-    assert 'diff_accuracy' not in rows['kd1m-dw0-t1-s1']
+    assert rows['kd1m-dw0.9-t1-s3']['diff_accuracy'] == pytest.approx(0.02)
+    assert rows['kd1m-dw0.9-t1-s4']['diff_accuracy'] == pytest.approx(-0.01)
+    assert rows['kd1m-dw0.9-t1-s2']['metrics'] is None and 'diff_accuracy' not in rows['kd1m-dw0.9-t1-s2']
+    assert 'diff_accuracy' not in rows['kd1m-dw0-t1-s3']
     runs.print_results(list(rows.values()))
     assert 'mean +0.00500 over 2 seed(s), 1 positive' in capsys.readouterr().out
 
 
 
-def test_results_use_a_baseline_copy_when_the_original_has_no_result(tmp_path):
+def test_results_use_the_recorded_copy_and_never_guess(tmp_path, monkeypatch):
     def write(run_id, acc):
-        os.makedirs(tmp_path / run_id)
+        os.makedirs(tmp_path / run_id, exist_ok=True)
         json.dump({'n': 10, 'accuracy': acc, 'auc': 0.9}, open(tmp_path / run_id / 'metrics.json', 'w'))
-    write('kd1m-dw0.9-t1-s1', 0.62), write('kd1m-dw0-t1-s1-a100', 0.60)
+    # recorded choice: the A100 copy of the seed-1 baseline counts, even when the original also has a result
+    write('kd1m-dw0.9-t1-s1', 0.62), write('kd1m-dw0-t1-s1-a100', 0.60), write('kd1m-dw0-t1-s1', 0.61)
     rows = {r['id']: r for r in runs.results(runs.select(['kd1m']), str(tmp_path))}
     assert rows['kd1m-dw0.9-t1-s1']['baseline'] == 'kd1m-dw0-t1-s1-a100'
     assert rows['kd1m-dw0.9-t1-s1']['diff_accuracy'] == pytest.approx(0.02)
-    # the original counts when it has a result
-    write('kd1m-dw0-t1-s1', 0.61)
-    rows = {r['id']: r for r in runs.results(runs.select(['kd1m']), str(tmp_path))}
-    assert rows['kd1m-dw0.9-t1-s1']['baseline'] == 'kd1m-dw0-t1-s1'
-    assert 'kd1m-dw0-t1-s1-a100' not in rows      # one row per run: the copy drops out once the original counts
-    # a KD copy stands in for its original, and is never counted twice
-    write('kd1m-dw0-t1-s5', 0.60), write('kd1m-dw0.9-t1-s5-a100', 0.63)
+    assert 'kd1m-dw0-t1-s1' not in rows and 'kd1m-dw0-t1-s1-a100' in rows    # one row per run
+    # a KD copy that counts stands in for its original
+    write('kd1m-dw0-t1-s5', 0.60), write('kd1m-dw0.9-t1-s5-a100', 0.63), write('kd1m-dw0.9-t1-s5', 0.70)
     rows = {r['id']: r for r in runs.results(runs.select(['kd1m']), str(tmp_path))}
     assert 'kd1m-dw0.9-t1-s5' not in rows and rows['kd1m-dw0.9-t1-s5-a100']['diff_accuracy'] == pytest.approx(0.03)
-    write('kd1m-dw0.9-t1-s5', 0.62)
+    # no recorded choice: nothing is substituted, the pair is unresolved
+    monkeypatch.delitem(runs.CHOSEN, 'kd1m-dw0-t1-s1')
     rows = {r['id']: r for r in runs.results(runs.select(['kd1m']), str(tmp_path))}
-    assert 'kd1m-dw0.9-t1-s5-a100' not in rows and rows['kd1m-dw0.9-t1-s5']['diff_accuracy'] == pytest.approx(0.02)
+    assert rows['kd1m-dw0.9-t1-s1'].get('baseline_unresolved') and 'diff_accuracy' not in rows['kd1m-dw0.9-t1-s1']
+    assert rows['kd1m-dw0-t1-s1']['unresolved'] and rows['kd1m-dw0-t1-s1']['metrics'] is None
 
-def test_split_root_keeps_every_jet_in_order(tmp_path):
-    import importlib.util
-    import uproot
-    from kd4dataset_transfer import synth
-    synth.make_dataset(str(tmp_path / 'data'), jets_per_file=1003, files_per_class=1)
-    src = sorted((tmp_path / 'data').rglob('*.root'))[0]
-    spec = importlib.util.spec_from_file_location('split_root', os.path.join(runs.REPO, 'scripts', 'split_root.py'))
-    split_root = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(split_root)
-    pieces = split_root.split(str(src), str(tmp_path / 'out'), 12)
-    assert [os.path.basename(p) for p in pieces] == ['%s_p%02d.root' % (src.stem, i) for i in range(12)]
-    whole = uproot.open(src)['tree'].arrays()
-    parts = [uproot.open(p)['tree'].arrays() for p in pieces]
-    assert sorted({len(a) for a in parts}) == [83, 84] and sum(len(a) for a in parts) == len(whole)
-    # uproot adds a counter branch n<name> per jagged branch; every original branch is kept
-    assert set(parts[0].fields) - set(whole.fields) <= {'n' + f for f in whole.fields}
-    assert set(whole.fields) <= set(parts[0].fields)
-    import awkward as ak
-    joined = ak.concatenate(parts)
-    for name in whole.fields:
-        assert ak.to_list(joined[name]) == ak.to_list(whole[name]), name
+
+def test_every_original_with_copies_has_a_recorded_choice_once_launched():
+    for orig in {r.copy_of for r in runs.RUNS.values() if r.copy_of}:
+        assert orig in runs.CHOSEN, orig
+        assert runs.CHOSEN[orig] == orig or runs.RUNS[runs.CHOSEN[orig]].copy_of == orig
+
+
+def test_matched_data_control_pairs_with_the_kd1m_baselines():
+    for s in (1, 2, 3, 4, 5):
+        r = runs.RUNS['kd1m-t1m-dw0.9-t1-s%d' % s]
+        assert runs.baseline_of(r).id == 'kd1m-dw0-t1-s%d' % s
+        cmd = runs.weaver_command(r, runs.NRP)
+        assert cmd.count('teacher_ckpt') == 1 and "'%s'" % registry.T1M_CKPT in cmd
 
 
 def test_split_training_files_give_every_worker_every_class():

@@ -221,7 +221,7 @@ def baseline_of(run, registry=None):
     def key(r):
         return (r.network, r.data_config, option(r, 'seed'), r.train_dir, r.train_glob, r.test_glob, r.batch_size, r.start_lr,
                 r.num_epochs, r.samples_per_epoch, r.samples_per_epoch_val, r.use_amp, r.extra,
-                tuple(kv for kv in r.options if kv[0] not in ('distill_weight', 'temp')))
+                tuple(kv for kv in r.options if kv[0] not in ('distill_weight', 'temp', 'teacher_ckpt')))
     hits = [b for b in (registry or RUNS).values()
             if option(b, 'distill_weight', 0) == 0 and not b.copy_of and key(b) == key(run)]
     return hits[0] if len(hits) == 1 else None
@@ -241,44 +241,53 @@ def read_metrics(root, run_id):
         return None
 
 
-def results(selected, root=RESULTS_URL, registry=None):
-    """One row per run: its metrics and, for a KD run, the paired difference to its baseline."""
-    rows = []
-    for r in selected:
-        m = read_metrics(root, r.id)
-        row = {'id': r.id, 'group': r.group, 'distill_weight': option(r, 'distill_weight', 0), 'temp': option(r, 'temp'),
-               'seed': option(r, 'seed'), 'metrics': m}
-        base = baseline_of(r, registry) if row['distill_weight'] else None
-        if base is not None:
-            bm = read_metrics(root, base.id)
-            row['baseline'] = base.id
-            if not bm:      # a copy of the baseline that ran in its place (prereg amendment 3)
-                for c in (registry or RUNS).values():
-                    if c.copy_of == base.id and (cm := read_metrics(root, c.id)):
-                        bm, row['baseline'] = cm, c.id
-                        break
-            if m and bm:
-                row['diff_accuracy'] = m['accuracy'] - bm['accuracy']
-                row['diff_auc'] = m['auc'] - bm['auc']
-        rows.append(row)
-    # copies (prereg amendments 3 and 4): one row per run, the original if it has a result, else its copy
-    by_id = {x['id']: x for x in rows}
+CHOSEN = {}   # original id -> the id (original or copy) that counts; filled in registry.py (prereg amendment 5)
+
+
+def chosen(run_id, registry=None):
+    """The run that counts for `run_id` or its copies: itself if it has no copies, else the recorded choice
+    (None if none is recorded; then nothing is substituted)."""
     reg = registry or RUNS
-    keep = []
-    for x in rows:
-        r = reg[x['id']]
-        if r.copy_of and r.copy_of in by_id and (by_id[r.copy_of]['metrics'] or not x['metrics']):
+    orig = reg[run_id].copy_of or run_id
+    if not any(c.copy_of == orig for c in reg.values()):
+        return orig
+    return CHOSEN.get(orig)
+
+
+def results(selected, root=RESULTS_URL, registry=None):
+    """One row per run (copies folded into their original): its metrics and, for a KD run, the paired difference
+    to its baseline. Which copy counts comes from CHOSEN; a run with copies and no recorded choice is unresolved."""
+    reg = registry or RUNS
+    rows, seen = [], set()
+    for r in selected:
+        orig = r.copy_of or r.id
+        if orig in seen:
             continue
-        if not x['metrics'] and any(c.copy_of == r.id and by_id.get(c.id, {}).get('metrics') for c in reg.values()):
-            continue
-        keep.append(x)
-    return keep
+        seen.add(orig)
+        cid = chosen(r.id, reg)
+        row = {'id': cid or orig, 'group': r.group, 'distill_weight': option(r, 'distill_weight', 0),
+               'temp': option(r, 'temp'), 'seed': option(r, 'seed'), 'metrics': read_metrics(root, cid) if cid else None}
+        if cid is None:
+            row['unresolved'] = True
+        base = baseline_of(reg[orig], reg) if row['distill_weight'] else None
+        if base is not None:
+            bid = chosen(base.id, reg)
+            row['baseline'] = bid or base.id
+            bm = read_metrics(root, bid) if bid else None
+            if bid is None:
+                row['baseline_unresolved'] = True
+            if row['metrics'] and bm:
+                row['diff_accuracy'] = row['metrics']['accuracy'] - bm['accuracy']
+                row['diff_auc'] = row['metrics']['auc'] - bm['auc']
+        rows.append(row)
+    return rows
 
 
 def print_results(rows):
     for row in rows:
         m = row['metrics']
-        print('%-22s %s%s' % (row['id'], 'acc %.5f  auc %.5f' % (m['accuracy'], m['auc']) if m else 'no metrics.json yet',
+        print('%-22s %s%s' % (row['id'], 'acc %.5f  auc %.5f' % (m['accuracy'], m['auc']) if m else
+                              'copy choice not recorded in CHOSEN' if row.get('unresolved') else 'no metrics.json yet',
                               '  vs %s: acc %+.5f' % (row['baseline'], row['diff_accuracy']) if 'diff_accuracy' in row else ''))
     arms = {}
     for row in rows:

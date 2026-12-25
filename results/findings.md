@@ -203,6 +203,22 @@ Numbers from `metrics.json`, saved in `results/kd1m.json`.
   (`tests/test_kd_reference.py`). KD costs about 1.3 times the step time and 6 MiB more peak GPU memory at
   batch 512 on an RTX 3080 (synthetic jets); 1.37 to 1.44 times on the cluster including data loading.
 
+## 2026-12-25: exploratory, a full-feature ParT trained on the student's 1M jets (`teacher1m-full-s1`)
+
+Same recipe as the `kd1m` baseline (same 1M split jets, seed 1, 30 epochs, best-validation checkpoint, same 5M
+test jets), but with all 17 features. One run, no decision rule. Numbers in `results/teacher1m_full_s1.json`.
+
+| Model | Features | Training jets | Test accuracy | Test AUC |
+|---|---|---|---|---|
+| Project teacher | 17 | 100M | 0.86031 | 0.98773 |
+| `teacher1m-full-s1` | 17 | 1M | 0.82388 | 0.98156 |
+| KD student, `kd1m` (mean of 5) | 7 | 1M | 0.72021 | |
+| Baseline, `kd1m` (mean of 5) | 7 | 1M | 0.71481 | |
+
+- At 1M jets the 10 extra features are worth about 0.109 accuracy (0.8239 against 0.7148), close to the 0.115 at
+  100M jets. The KD student recovers 0.0054 of that.
+- An earlier attempt of this run was evicted and restarted from scratch (`teacher1m-full-s1.interrupted-1798211344`).
+
 ## Not yet known
 
 - Whether the KD gain holds at 10M training jets (`kd10m` screen, then `base10m` comparison).

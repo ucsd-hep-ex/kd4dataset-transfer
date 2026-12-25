@@ -88,8 +88,8 @@ uv run python tests/update_snapshot.py                        # after adding run
 - New outputs: `/kd4dt-vol/zz-kd4dt/runs/<run id>/` with `train.log`, `weaver.log`, `pred.root`,
   `metrics.json`, `run_meta.json` and a copy of the code that ran.
 - A manifest is a ConfigMap with the code plus a Job, so a launch does not depend on the repository being
-  pushed. `--gpu` picks the resource: `a100`, `a40`, `rtxa6000` or `gpu` (generic, restricted to those three
-  card types).
+  pushed. `--gpu` picks the resource: `a100`, `rtxa6000`, `gpu` (generic, restricted to those three card
+  types) or `l40` (L40 and L40S, 48 GB). No node offers `nvidia.com/a40`, so there is no `a40` option.
 - 2025 throughput: 1,400 to 1,600 jets/s for the small KD student with one data worker and one CPU. New
   manifests ask for 8 CPUs and 6 workers; check the `avg. speed` log line in the first minutes of a run.
 - Launch from a machine with kubectl: `kubectl apply -f queue/<file>.yaml`. Files in `queue/` are named

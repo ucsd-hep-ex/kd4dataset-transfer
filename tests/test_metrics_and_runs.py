@@ -58,6 +58,11 @@ def test_manifest_carries_the_code_and_follows_the_naming_rule():
     assert generic['containers'][0]['resources']['limits']['nvidia.com/gpu'] == 1
     terms = generic['affinity']['nodeAffinity']['requiredDuringSchedulingIgnoredDuringExecution']['nodeSelectorTerms']
     assert terms[0]['matchExpressions'][0]['values'] == runs.GENERIC_GPU_PRODUCTS
+    l40 = runs.manifest(run, gpu='l40')[1]['spec']['template']['spec']
+    assert l40['containers'][0]['resources']['limits']['nvidia.com/gpu'] == 1
+    terms = l40['affinity']['nodeAffinity']['requiredDuringSchedulingIgnoredDuringExecution']['nodeSelectorTerms']
+    assert terms[0]['matchExpressions'][0]['values'] == ['NVIDIA-L40', 'NVIDIA-L40S']
+    assert 'a40' not in runs.GPU_RESOURCES      # no Nautilus node offers nvidia.com/a40
 
 
 def test_commands_of_registered_runs_never_change():
@@ -202,8 +207,11 @@ def test_daily_report_sanity_gate_follows_the_recorded_copy(tmp_path, monkeypatc
 
 
 def test_every_original_with_copies_has_a_recorded_choice_once_launched():
+    assert not registry.RACING & set(runs.CHOSEN), 'a run is both racing and chosen'
     for orig in {r.copy_of for r in runs.RUNS.values() if r.copy_of}:
-        assert orig in runs.CHOSEN, orig
+        assert (orig in runs.CHOSEN) != (orig in registry.RACING), orig
+        if orig in registry.RACING:
+            continue
         assert runs.CHOSEN[orig] == orig or runs.RUNS[runs.CHOSEN[orig]].copy_of == orig
 
 

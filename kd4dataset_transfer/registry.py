@@ -74,11 +74,22 @@ register(Run('teacher1m-full-s1', 'teacher1m', 'kd_part.py, all 17 features, dis
              options=(('distill_weight', 0), ('temp', 1), ('seed', 1), ('student_features', 'full'))))
 
 # --- kd1m-t1m (exploratory control, prereg amendment 5): KD from the 1M-jet full-feature teacher -------------
+# if the L40 copy of teacher1m-full-s1 is chosen, point this at its directory before kd1m-t1m is launched
 T1M_CKPT = '/kd4dt-vol/zz-kd4dt/runs/teacher1m-full-s1/net_best_epoch_state.pt'
 for _s in (1, 2, 3, 4, 5):
     register(Run('kd1m-t1m-dw0.9-t1-s%d' % _s, 'kd1m-t1m', 'ParT student on 1M jets, KD from teacher1m-full-s1',
                  test_glob=TEST_5M, num_epochs=30, samples_per_epoch=1_024_000, **TRAIN_1M_SPLIT,
                  options=(('distill_weight', 0.9), ('temp', 1), ('seed', _s), ('teacher_ckpt', T1M_CKPT))))
+
+# --- base10m: two more baseline seeds at 10M jets, to measure seed noise next to sanity-dw0-s1 -----------------
+for _s in (2, 3):
+    register(Run('base10m-dw0-s%d' % _s, 'base10m', 'kd_part.py, distill_weight=0, 10M jets', train_glob=TRAIN_10M,
+                 test_glob=TEST_5M, **kd(0, 2, _s)))
+
+# L40/L40S copies (prereg amendment 6): runs pending about 4 h with no free A100 or 3090/A10/4090 card
+for _id in ('kd10m-dw0.5-t1-s1', 'kd10m-dw0.5-t2-s1', 'kd10m-dw0.5-t4-s1', 'kd10m-dw0.9-t1-s1', 'kd10m-dw0.9-t2-s1',
+            'base10m-dw0-s2', 'teacher1m-full-s1'):
+    register(dataclasses.replace(RUNS[_id], id=_id + '-l40', note=RUNS[_id].note + ', L40/L40S copy', copy_of=_id))
 
 # which copy counts, from the watcher logs (prereg amendments 2 to 5): the copy that started while the other was pending
 CHOSEN.update({
@@ -88,7 +99,6 @@ CHOSEN.update({
     'kd1m-dw0.9-t1-s5': 'kd1m-dw0.9-t1-s5-a100',       # copy started 22:41Z, original deleted while pending
 })
 
-# --- base10m: two more baseline seeds at 10M jets, to measure seed noise next to sanity-dw0-s1 -----------------
-for _s in (2, 3):
-    register(Run('base10m-dw0-s%d' % _s, 'base10m', 'kd_part.py, distill_weight=0, 10M jets', train_glob=TRAIN_10M,
-                 test_glob=TEST_5M, **kd(0, 2, _s)))
+# originals whose copies are still racing (none started yet); move each to CHOSEN when one starts
+RACING = {'kd10m-dw0.5-t1-s1', 'kd10m-dw0.5-t2-s1', 'kd10m-dw0.5-t4-s1', 'kd10m-dw0.9-t1-s1', 'kd10m-dw0.9-t2-s1',
+          'base10m-dw0-s2', 'teacher1m-full-s1'}

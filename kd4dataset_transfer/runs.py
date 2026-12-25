@@ -139,9 +139,14 @@ EOF
 python "$OUT/code/metrics.py" "$OUT"/pred*.root --json "$OUT/metrics.json" | tee -a "$OUT/train.log"
 '''
 
-GPU_RESOURCES = {'a100': 'nvidia.com/a100', 'a40': 'nvidia.com/a40', 'rtxa6000': 'nvidia.com/rtxa6000', 'gpu': 'nvidia.com/gpu'}
-# `nvidia.com/gpu` is any card; keep to the types kube/kd-pod.yml allowed, so throughput is comparable across runs
-GENERIC_GPU_PRODUCTS = ['NVIDIA-GeForce-RTX-3090', 'NVIDIA-A10', 'NVIDIA-GeForce-RTX-4090']
+# 'a40' was dropped 2026-12-25: no Nautilus node offers `nvidia.com/a40` (A40 nodes expose only `nvidia.com/pgpu`)
+GPU_RESOURCES = {'a100': 'nvidia.com/a100', 'rtxa6000': 'nvidia.com/rtxa6000', 'gpu': 'nvidia.com/gpu',
+                 'l40': 'nvidia.com/gpu'}
+# `nvidia.com/gpu` is any card; each option that uses it is pinned to card types by node affinity.
+# 'gpu': the types kube/kd-pod.yml allowed, so throughput is comparable across runs. 'l40': 48 GB cards (owner 2026-12-25).
+GPU_PRODUCTS = {'gpu': ['NVIDIA-GeForce-RTX-3090', 'NVIDIA-A10', 'NVIDIA-GeForce-RTX-4090'],
+                'l40': ['NVIDIA-L40', 'NVIDIA-L40S']}
+GENERIC_GPU_PRODUCTS = GPU_PRODUCTS['gpu']
 
 
 def code_bundle():
@@ -199,10 +204,10 @@ def manifest(run, site=NRP, gpu='a100', image=IMAGE,
             }},
         },
     }
-    if gpu == 'gpu':
+    if gpu in GPU_PRODUCTS:
         job['spec']['template']['spec']['affinity'] = {'nodeAffinity': {'requiredDuringSchedulingIgnoredDuringExecution': {
             'nodeSelectorTerms': [{'matchExpressions': [
-                {'key': 'nvidia.com/gpu.product', 'operator': 'In', 'values': list(GENERIC_GPU_PRODUCTS)}]}]}}}
+                {'key': 'nvidia.com/gpu.product', 'operator': 'In', 'values': list(GPU_PRODUCTS[gpu])}]}]}}}
     return [configmap, job]
 
 

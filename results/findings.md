@@ -219,6 +219,33 @@ test jets), but with all 17 features. One run, no decision rule. Numbers in `res
   100M jets. The KD student recovers 0.0054 of that.
 - An earlier attempt of this run was evicted and restarted from scratch (`teacher1m-full-s1.interrupted-1798211344`).
 
+## 2026-12-25: kd10m screen, `dw=0.9, T=1` is carried to seeds 2 and 3 (one seed per setting, no claim)
+
+Six KD settings at 10M training jets, seed 1, each against `sanity-dw0-s1`. Selection by prereg amendment 7:
+best checkpoints rescored on the fixed subset `val_5M/*_124.root` (1M jets; job `zz-kd4dt-eval-kd10m-val124`,
+outputs in `/kd4dt-vol/zz-kd4dt/eval/kd10m-val124/`, numbers in `results/kd10m_val124.json`). Test numbers from
+`metrics.json` (`results/kd10m_screen.json`), opened only after the pick.
+
+| Setting | Val. accuracy (fixed 1M) | Val. AUC | AUC guard | Test accuracy | Test AUC | Test difference to baseline |
+|---|---|---|---|---|---|---|
+| baseline `sanity-dw0-s1` | 0.73805 | 0.96333 | | 0.73662 | 0.96318 | |
+| `dw=0.5, T=1` | 0.73914 | 0.96374 | pass | 0.73794 | 0.96359 | +0.00132 |
+| `dw=0.5, T=2` | 0.73909 | 0.96277 | fail | 0.73789 | 0.96262 | +0.00127 |
+| `dw=0.5, T=4` | 0.73819 | 0.95990 | fail | 0.73651 | 0.95966 | -0.00011 |
+| `dw=0.9, T=1` | 0.73953 | 0.96386 | pass | 0.73815 | 0.96372 | +0.00153 |
+| `dw=0.9, T=2` | 0.73881 | 0.96203 | fail | 0.73745 | 0.96189 | +0.00083 |
+| `dw=0.9, T=4` | 0.73683 | 0.95778 | fail | 0.73527 | 0.95757 | -0.00135 |
+
+- Pick: `dw=0.9, T=1`, the highest accuracy among the two settings that pass the AUC guard. It is the setting
+  used at 1M jets. The old rule's input (weaver's per-epoch validation accuracy) was not consulted.
+- Higher temperature lowers AUC at both weights (T=4 loses 0.003 to 0.006) while accuracy moves much less.
+- Size, descriptive: the test differences of the T=1 settings (+0.0013, +0.0015) are about a quarter of the
+  +0.0054 at 1M jets and about 2 to 3 times the spread of the three 10M baselines (0.73595, 0.73619, 0.73662;
+  standard deviation 0.0003). One seed each: this is a screen, not evidence that KD helps at 10M.
+- Caveat from amendment 7: the rule was changed after the screen had finished, with the T=4 test result known.
+  The pick does not depend on that: `dw=0.9, T=1` also has the highest fixed-subset accuracy without the guard.
+- Next (amendment 5): `dw=0.9, T=1` at seeds 2 and 3 against `base10m-dw0-s2` and `base10m-dw0-s3`.
+
 ## Not yet known
 
 - Whether the KD gain holds at 10M training jets (`kd10m` screen, then `base10m` comparison).

@@ -120,6 +120,8 @@ def collect(now):
         m = R.read_metrics(R.RESULTS_URL, r.id)
         j = jobs.get(r.id)
         state = 'done' if m else (j['state'] if j else 'stopped')
+        if state == 'stopped' and any(c.copy_of == r.id and (c.id in jobs or c.id in on_volume) for c in R.RUNS.values()):
+            state = 'replaced'      # a copy on another GPU type started first and counts (prereg amendments 2 to 4)
         rows.append({'run': r, 'state': state, 'job': j, 'log': info, 'log_mod': mod, 'metrics': m,
                      'interrupted': sorted(d for d in on_volume if d.startswith(r.id + '.interrupted-'))})
     return rows, jobs, kerr
@@ -244,7 +246,7 @@ def build(rows, jobs, kerr, now, hours, notes=''):
     kpis = [(count['running'], 'training'), (count['queued'], 'waiting for a GPU'), (count['done'], 'finished'),
             (count['failed'], 'failed'), ('%d/%d' % (a100, A100_CAP), 'A100s in use')]
     trs = []
-    for row in sorted(rows, key=lambda x: (['failed', 'running', 'queued', 'done', 'stopped'].index(x['state']), x['run'].id)):
+    for row in sorted(rows, key=lambda x: (['failed', 'running', 'queued', 'done', 'replaced', 'stopped'].index(x['state']), x['run'].id)):
         r, lg, m, j = row['run'], row['log'], row['metrics'], row['job']
         pct = 100 * lg.get('epochs_done', 0) / max(lg.get('epochs', 1), 1)
         eta = eta_h(row)

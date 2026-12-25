@@ -147,8 +147,35 @@ outputs in `/kd4dt-vol/zz-kd4dt/eval/partkin-test5m-a100/`, numbers in `results/
   from 10 and 100 times less training data, not from a defect (the `sanity` gate matched the upstream network at
   equal data).
 
+## 2026-12-25: kd1m, KD helps the reference ParT student at 1M training jets (preregistered rule met)
+
+Student: reference ParT, 7 kinematic features. Teacher: the project's full-feature ParT (teacher_acc 0.86 on
+training batches in every KD run). 1M training jets (`train_1M_split12`), 30 epochs of 1,024,000 samples, test on
+5M jets (`test_20M/*_10[0-4].root`). KD arm `distill_weight=0.9, T=1`; baseline `distill_weight=0`. Paired by seed.
+Numbers from `metrics.json`, saved in `results/kd1m.json`.
+
+| Seed | Baseline run | Baseline acc. | KD run | KD acc. | Difference (acc.) | Difference (AUC) |
+|---|---|---|---|---|---|---|
+| 1 | `kd1m-dw0-t1-s1-a100` | 0.71548 | `kd1m-dw0.9-t1-s1` | 0.72077 | +0.00528 | +0.00172 |
+| 2 | `kd1m-dw0-t1-s2-a100` | 0.71456 | `kd1m-dw0.9-t1-s2` | 0.71929 | +0.00473 | +0.00156 |
+| 3 | `kd1m-dw0-t1-s3` | 0.71426 | `kd1m-dw0.9-t1-s3` | 0.72055 | +0.00629 | +0.00191 |
+| 4 | `kd1m-dw0-t1-s4` | 0.71519 | `kd1m-dw0.9-t1-s4` | 0.71932 | +0.00413 | +0.00085 |
+| 5 | `kd1m-dw0-t1-s5` | 0.71455 | `kd1m-dw0.9-t1-s5-a100` | 0.72109 | +0.00655 | +0.00197 |
+
+- Decision rule (prereg `2026-12-23-gpu-plan.md`): all 5 differences positive and mean at least +0.002.
+  Met: 5 of 5 positive, mean +0.00540 (standard deviation over seeds 0.00102; smallest +0.00413). One-sided
+  sign test p = 0.031. AUC moves the same way, mean +0.00160, 5 of 5 positive.
+- Seed spread of the baseline: 0.00051 (standard deviation of the 5 accuracies), so the gain is about 10 times
+  the seed noise.
+- Descriptive, not part of the rule: the baseline at 10M jets (`sanity-dw0-s1`) is 0.73662 and the public
+  100M-jet model 0.74547, so KD at 1M closes about a quarter of the gap between 1M and 10M jets.
+- Three runs ran as A100 copies under prereg amendments 3 and 4 (marked above); each seed contributes one pair.
+- What this does not show: anything at 10M jets or more (`kd10m`, `base10m`), any other weight or temperature,
+  or transfer to another dataset. Five seeds at one setting is the planned evidence for this step, not a paper
+  claim on its own.
+
 ## Not yet known
 
-- Whether KD improves the reference ParT student, and up to which training size (`kd1m`, then `kd10m`).
+- Whether the KD gain holds at 10M training jets (`kd10m` screen, then `base10m` comparison).
 - Whether a distilled student transfers better to TopLandscape (not registered yet).
 - Why the 2025 `kin_mean` evaluation gave 0.4420 (suspected train/evaluation fill mismatch; not checked).

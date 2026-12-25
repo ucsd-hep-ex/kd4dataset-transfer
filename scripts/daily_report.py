@@ -26,11 +26,15 @@ E = html.escape
 A100_CAP = 7               # owner, 2026-12-24: 5 more than the standing 2, until they say stop
 PENDING_ALERT_H = 3        # a pod pending longer than this is reported by --check
 STALE_LOG_MIN = 30         # a running pod whose train.log has not changed for this long is reported
+LOG_TAIL_BYTES = 3_000_000  # a 10M-jet train.log is about 20 MB (1 MB per epoch) and takes a minute to download whole
 
 
-def fetch(url, head=False):
+def fetch(url, head=False, tail=None):
+    """The file at `url` as text (its last `tail` bytes if given), or its headers; None if it cannot be read."""
     try:
         req = urllib.request.Request(url, method='HEAD' if head else 'GET')
+        if tail:
+            req.add_header('Range', 'bytes=-%d' % tail)
         with urllib.request.urlopen(req, timeout=30) as r:
             return (r.headers if head else r.read().decode('utf-8', 'replace'))
     except Exception:  # noqa: BLE001: a missing file is a normal state here
@@ -87,7 +91,8 @@ def job_states(items, now):
 
 
 def parse_log(text, run):
-    """Progress, speed and the last validation metric from a train.log."""
+    """Progress, speed and the last validation metric from a train.log, or from its last part: everything here
+    is read from the latest lines (the epoch count from the epoch number, not from the number of lines)."""
     t = re.sub(r'\x1b\[[0-9;]*m', '', text).replace('\r', '\n')
     lines = t.split('\n')
     train_speed = [float(m.group(1)) for i, l in enumerate(lines) if (m := re.search(r'avg\. speed ([\d.]+) entries/s', l))
@@ -96,7 +101,7 @@ def parse_log(text, run):
     kd = re.findall(r'KD step \d+: CE=[\d.]+ KD=([\d.]+) teacher_acc=([\d.]+)', t)
     test = re.findall(r'Test metric ([\d.]+)', t)
     return {
-        'epochs_done': len(vals), 'epochs': run.num_epochs, 'speed': train_speed[-1] if train_speed else None,
+        'epochs_done': int(vals[-1][0]) + 1 if vals else 0, 'epochs': run.num_epochs, 'speed': train_speed[-1] if train_speed else None,
         'val': float(vals[-1][1]) if vals else None, 'best_val': float(vals[-1][2]) if vals else None,
         'teacher_acc': float(kd[-1][1]) if kd else None, 'kd': float(kd[-1][0]) if kd else None,
         'test': float(test[-1]) if test else None, 'nan': bool(re.search(r'\bnan\b', t, re.I)),
@@ -113,7 +118,7 @@ def collect(now):
     for r in R.RUNS.values():
         if r.id not in on_volume and r.id not in jobs:
             continue
-        log = fetch('%s/%s/train.log' % (R.RESULTS_URL, r.id))
+        log = fetch('%s/%s/train.log' % (R.RESULTS_URL, r.id), tail=LOG_TAIL_BYTES)
         hdr = fetch('%s/%s/train.log' % (R.RESULTS_URL, r.id), head=True)
         mod = email.utils.parsedate_to_datetime(hdr['Last-Modified']) if hdr and hdr.get('Last-Modified') else None
         info = parse_log(log, r) if log else {}

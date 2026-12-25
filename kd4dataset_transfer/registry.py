@@ -97,8 +97,12 @@ CHOSEN.update({
     'kd1m-dw0-t1-s1': 'kd1m-dw0-t1-s1-a100',           # copy started 19:55Z, original deleted while pending
     'kd1m-dw0-t1-s2': 'kd1m-dw0-t1-s2-a100',           # copy started 18:22Z, original deleted while pending
     'kd1m-dw0.9-t1-s5': 'kd1m-dw0.9-t1-s5-a100',       # copy started 22:41Z, original deleted while pending
+    # prereg amendment 6 (2026-12-25): the originals started first; the pending -l40 copies were deleted
+    'kd10m-dw0.5-t1-s1': 'kd10m-dw0.5-t1-s1',          # original started by 05:59Z
+    'kd10m-dw0.5-t2-s1': 'kd10m-dw0.5-t2-s1',          # original started by 06:37Z
+    'kd10m-dw0.5-t4-s1': 'kd10m-dw0.5-t4-s1',          # original started by 06:37Z
+    'kd10m-dw0.9-t2-s1': 'kd10m-dw0.9-t2-s1',          # original started by 06:37Z
 })
 
 # originals whose copies are still racing (none started yet); move each to CHOSEN when one starts
-RACING = {'kd10m-dw0.5-t1-s1', 'kd10m-dw0.5-t2-s1', 'kd10m-dw0.5-t4-s1', 'kd10m-dw0.9-t1-s1', 'kd10m-dw0.9-t2-s1',
-          'base10m-dw0-s2', 'teacher1m-full-s1'}
+RACING = {'kd10m-dw0.9-t1-s1', 'base10m-dw0-s2', 'teacher1m-full-s1'}

@@ -183,6 +183,26 @@ Numbers from `metrics.json`, saved in `results/kd1m.json`.
   or transfer to another dataset. Five seeds at one setting is the planned evidence for this step, not a paper
   claim on its own.
 
+## 2026-12-25: corrections after an audit (full report: `kd_audit_2026-12-25.md` in the owner's outputs)
+
+- "About 10 times the seed noise" (kd1m section) overstates it. The standard deviation of a difference of two
+  runs is about 0.0007, and of the 5 paired differences 0.0010, so the mean gain is about 5 times that. Pairing
+  is nominal: the same seed and command gave epoch-0 validation accuracy 0.63835 (`kd1m-dw0-t1-s1`, partial)
+  and 0.65107 (`kd1m-dw0-t1-s1-a100`). The result also holds unpaired: lowest KD run 0.71929, highest baseline
+  0.71548.
+- The sanity gate shows that the two code paths agree within 0.0003 at this project's 10M budget (51M
+  samples, one run each, reference unseeded). It does not show that either reproduces the upstream recipe
+  (500M samples).
+- Which copy counted for seeds 1, 2 and 5 deviated from the letter of amendment 3; see the note at the end of
+  `results/prereg/2026-12-23-gpu-plan.md`.
+- The `kd1m` baselines overfit: validation accuracy peaks near 0.715 around epoch 11 and ends near 0.708, while
+  KD ends near 0.718 (`weaver.log` of `kd1m-dw0-t1-s3`, `kd1m-dw0.9-t1-s3`). The tested checkpoint is the
+  best-validation one, so the +0.0054 is not inflated by the late decline, but part of the gain may be
+  regularisation rather than information from the extra features. No regularised baseline has been run.
+- Implementation audit: no defect found in the loss, its gradient or the feature selection
+  (`tests/test_kd_reference.py`). KD costs about 1.3 times the step time and 6 MiB more peak GPU memory at
+  batch 512 on an RTX 3080 (synthetic jets); 1.37 to 1.44 times on the cluster including data loading.
+
 ## Not yet known
 
 - Whether the KD gain holds at 10M training jets (`kd10m` screen, then `base10m` comparison).

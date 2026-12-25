@@ -68,6 +68,11 @@ for _s in (1, 2):
 _kd = RUNS['kd1m-dw0.9-t1-s5']
 register(dataclasses.replace(_kd, id=_kd.id + '-a100', note=_kd.note + ', A100 copy', copy_of=_kd.id))
 
+# --- teacher1m (exploratory): a full-feature ParT trained on the same 1M jets and budget as the kd1m baseline -----
+register(Run('teacher1m-full-s1', 'teacher1m', 'kd_part.py, all 17 features, distill_weight=0, 1M jets',
+             test_glob=TEST_5M, num_epochs=30, samples_per_epoch=1_024_000, **TRAIN_1M_SPLIT,
+             options=(('distill_weight', 0), ('temp', 1), ('seed', 1), ('student_features', 'full'))))
+
 # --- base10m: two more baseline seeds at 10M jets, to measure seed noise next to sanity-dw0-s1 -----------------
 for _s in (2, 3):
     register(Run('base10m-dw0-s%d' % _s, 'base10m', 'kd_part.py, distill_weight=0, 10M jets', train_glob=TRAIN_10M,

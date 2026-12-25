@@ -18,7 +18,7 @@ Distillation for Dataset Transfer".
 - 2026-12-24: `sanity` gate passed (reference 0.73629, `dw=0` path 0.73662 test accuracy on 5M jets).
   `kd1m` (10 runs) queued on 3090/A10/4090 cards since 2026-12-24 04:20Z; evicted jobs are resubmitted unchanged.
 - 2026-12-25: `kd1m` meets the preregistered rule: KD (`dw=0.9, T=1`) beats the paired baseline at all 5 seeds,
-  mean +0.0054 test accuracy (0.7204 vs 0.7148). Next step by the plan: `kd10m` with `base10m`.
+  mean +0.0054 test accuracy (0.7202 vs 0.7148). Next step by the plan: `kd10m` with `base10m`.
   `HANDOFF.md` has the commands;
   `results/prereg/2026-12-23-gpu-plan.md` has the gates.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).

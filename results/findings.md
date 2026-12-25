@@ -127,7 +127,8 @@ one A100 each, image `pytorch/pytorch:2.16.0-cuda13.2-cudnn9-runtime`. Numbers f
 - Under prereg amendment 2 the A100 copy started first (05:48Z); the 3090/A10/4090 copy was deleted unstarted.
 
 Cluster note: NRP nodes went `NotReady` repeatedly on the night of 2026-12-23/24 and evicted `kd1m` pods
-(8 evictions in about 2 hours). Evictions restart a run from scratch; they do not change results. Manifests now
+(8 evictions in about 2 hours). Evictions restart a run from scratch (same seed and command); whether a restart, or a different GPU model,
+reproduces the same trajectory with 6 data workers is not tested, so this adds unmeasured run-to-run variation. Manifests now
 carry a `podFailurePolicy` that ignores such disruptions, and jobs that ran out of attempts through evictions
 only are resubmitted unchanged (owner's OK, 2026-12-24).
 
@@ -168,7 +169,10 @@ Numbers from `metrics.json`, saved in `results/kd1m.json`.
 - Seed spread of the baseline: 0.00051 (standard deviation of the 5 accuracies), so the gain is about 10 times
   the seed noise.
 - Descriptive, not part of the rule: the baseline at 10M jets (`sanity-dw0-s1`) is 0.73662 and the public
-  100M-jet model 0.74547, so KD at 1M closes about a quarter of the gap between 1M and 10M jets.
+  100M-jet model 0.74547, so KD at 1M closes about a quarter of the gap between 1M and 10M jets. KD means 0.72021 against 0.71481.
+- The teacher was trained on all 100M jets, including the student's 1M: legitimate distillation (no test
+  leakage), but the KD arm uses a resource the baseline does not have, and the gain cannot yet be attributed to
+  the privileged features alone (that needs a matched-data or kinematics-only teacher control).
 - Three runs ran as A100 copies under prereg amendments 3 and 4 (marked above); each seed contributes one pair.
 - What this does not show: anything at 10M jets or more (`kd10m`, `base10m`), any other weight or temperature,
   or transfer to another dataset. Five seeds at one setting is the planned evidence for this step, not a paper

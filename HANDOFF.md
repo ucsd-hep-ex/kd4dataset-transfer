@@ -1,5 +1,9 @@
 # Handoff: take over with kubectl access
 
+> Status 2026-12-25: Steps 0 to 4 are done (smoke, sanity gate passed, `kd1m` met its rule: KD helps at 1M jets).
+> Step 5 (`kd10m`, `base10m`) is queued. The "Where things stand" section below describes 2026-12-23 and is
+> kept for history; current state is in the State section of `CLAUDE.md` and in `results/findings.md`.
+
 Written 2026-12-23 by a cloud session that had no kubectl, no GPU and no push access. Everything below
 that needs the cluster is untested there and marked as such. Read `CLAUDE.md` first for layout and rules,
 then follow the steps here in order.

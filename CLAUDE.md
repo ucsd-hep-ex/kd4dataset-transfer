@@ -83,7 +83,8 @@ uv run python tests/update_snapshot.py                        # after adding run
   per class starves workers of classes. `kd1m` uses `/kd4dt-vol/zz-kd4dt/data/train_1M_split12/` (the 10
   `*_000.root` files cut in 12 pieces each by `scripts/split_root.py`; `Run.train_dir`, `Site.derived_dir`).
 - Teacher: `/kd4dt-vol/AlexTestScripts/particle_transformer/training/JetClass/Pythia/full/ParT/20250217-025221_example_ParticleTransformer_ranger_lr0.001_batch512/net_best_epoch_state.pt`
-  (0.8588 accuracy on 100k validation jets when loaded strictly).
+  (0.8588 accuracy on 100k validation jets when loaded strictly; 0.86031 on the 5M test jets `test_20M/*_10[0-4].root`,
+  `results/teacher100m_test5m.json`).
 - New outputs: `/kd4dt-vol/zz-kd4dt/runs/<run id>/` with `train.log`, `weaver.log`, `pred.root`,
   `metrics.json`, `run_meta.json` and a copy of the code that ran.
 - A manifest is a ConfigMap with the code plus a Job, so a launch does not depend on the repository being

@@ -147,6 +147,11 @@ outputs in `/kd4dt-vol/zz-kd4dt/eval/partkin-test5m-a100/`, numbers in `results/
 - Agrees with the 0.7446 measured on 100k validation jets. The baselines fall short of it by the amount expected
   from 10 and 100 times less training data, not from a defect (the `sanity` gate matched the upstream network at
   equal data).
+- Added 2026-12-25 (prereg amendment 5): the project teacher (full features, 100M jets, sha256 `e18a6eb3...`),
+  upstream network, `JetClass_full.yaml`, on the same 5M jets: accuracy 0.86031, AUC 0.98773. Job
+  `zz-kd4dt-eval-teacher100m-test5m`, outputs in `/kd4dt-vol/zz-kd4dt/eval/teacher100m-test5m/`, numbers in
+  `results/teacher100m_test5m.json`. Agrees with 0.8588 on 100k validation jets. On identical jets the
+  feature gap at 100M training jets is 0.86031 - 0.74547 = 0.1148 accuracy.
 
 ## 2026-12-25: kd1m, KD helps the reference ParT student at 1M training jets (preregistered rule met)
 

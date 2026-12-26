@@ -86,6 +86,12 @@ for _s in (2, 3):
     register(Run('base10m-dw0-s%d' % _s, 'base10m', 'kd_part.py, distill_weight=0, 10M jets', train_glob=TRAIN_10M,
                  test_glob=TEST_5M, **kd(0, 2, _s)))
 
+# --- kd10m confirmation (prereg amendments 5 and 7): the screen's pick, dw=0.9 T=1, at fresh seeds 2 and 3,
+# paired with base10m-dw0-s2 and base10m-dw0-s3
+for _s in (2, 3):
+    register(Run('kd10m-dw0.9-t1-s%d' % _s, 'kd10m-confirm', 'KD, 10M jets, confirmation of the screen pick',
+                 train_glob=TRAIN_10M, test_glob=TEST_5M, **kd(0.9, 1, _s)))
+
 # L40/L40S copies (prereg amendment 6): runs pending about 4 h with no free A100 or 3090/A10/4090 card
 for _id in ('kd10m-dw0.5-t1-s1', 'kd10m-dw0.5-t2-s1', 'kd10m-dw0.5-t4-s1', 'kd10m-dw0.9-t1-s1', 'kd10m-dw0.9-t2-s1',
             'base10m-dw0-s2', 'teacher1m-full-s1'):

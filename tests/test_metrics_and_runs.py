@@ -215,6 +215,17 @@ def test_every_original_with_copies_has_a_recorded_choice_once_launched():
         assert runs.CHOSEN[orig] == orig or runs.RUNS[runs.CHOSEN[orig]].copy_of == orig
 
 
+def test_kd10m_confirmation_pairs_with_fresh_baselines_and_matches_the_screen_run():
+    for s in (2, 3):
+        r = runs.RUNS['kd10m-dw0.9-t1-s%d' % s]
+        assert runs.baseline_of(r).id == 'base10m-dw0-s%d' % s
+        screen = runs.weaver_command(runs.RUNS['kd10m-dw0.9-t1-s1'], runs.NRP)
+        cmd = runs.weaver_command(r, runs.NRP)
+        diff = [(a, b) for a, b in zip(screen, cmd) if a != b]
+        assert len(cmd) == len(screen) and len(diff) == 4      # the seed and the three output paths
+        assert ('1', str(s)) in diff and all(a.replace('-s1/', '-s%d/' % s) == b for a, b in diff if a != '1')
+
+
 def test_matched_data_control_pairs_with_the_kd1m_baselines():
     for s in (1, 2, 3, 4, 5):
         r = runs.RUNS['kd1m-t1m-dw0.9-t1-s%d' % s]

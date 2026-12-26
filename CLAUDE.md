@@ -21,6 +21,11 @@ Distillation for Dataset Transfer".
   mean +0.0054 test accuracy (0.7202 vs 0.7148). Next step by the plan: `kd10m` with `base10m`.
   `HANDOFF.md` has the commands;
   `results/prereg/2026-12-23-gpu-plan.md` has the gates.
+- 2026-12-26: `kd10m` screen picked `dw=0.9, T=1` (prereg amendment 7). Confirmation at seeds 2 and 3: both
+  positive, mean +0.00194, just under the +0.002 rule, so "not established at 10M" (3 of 3 seeds positive,
+  about +0.002). Control `kd1m-t1m` (teacher trained on the student's 1M jets): +0.0027, about half of the
+  `kd1m` gain. Open confounders (baseline overfitting, attribution to the extra features) are in
+  `results/findings.md`. Whether to go on to 100M jets is the owner's decision.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 
 ## Layout

@@ -246,6 +246,48 @@ outputs in `/kd4dt-vol/zz-kd4dt/eval/kd10m-val124/`, numbers in `results/kd10m_v
   The pick does not depend on that: `dw=0.9, T=1` also has the highest fixed-subset accuracy without the guard.
 - Next (amendment 5): `dw=0.9, T=1` at seeds 2 and 3 against `base10m-dw0-s2` and `base10m-dw0-s3`.
 
+## 2026-12-26: kd10m confirmation, both seeds positive but the preregistered threshold is narrowly missed
+
+`dw=0.9, T=1` at 10M training jets, fresh seeds 2 and 3, against `base10m-dw0-s2` and `base10m-dw0-s3`; test on
+the 5M jets. Numbers from `metrics.json`, saved in `results/kd10m_confirm.json`.
+
+| Seed | Baseline | KD | Difference (acc.) | Counts for the rule |
+|---|---|---|---|---|
+| 1 (screen run, selected) | 0.73662 | 0.73815 | +0.00153 | no |
+| 2 | 0.73595 | 0.73811 | +0.00216 | yes |
+| 3 | 0.73619 | 0.73791 | +0.00172 | yes |
+
+- Rule (amendment 5): both paired differences positive and their mean at least +0.002. Result: both positive,
+  mean +0.00194. Not met, by 0.00006. The rule is applied as written.
+- Descriptive: with seed 1 the mean is +0.00180, 3 of 3 positive, and every KD run is above every baseline
+  (lowest KD 0.73791, highest baseline 0.73662; baseline standard deviation 0.0003). The gain at 10M is about a
+  third of the +0.0054 at 1M. Two pairs cannot support a claim either way (amendment 5).
+- By the plan's wording this is "helps at 1M, not established at 10M", not "the gain shrinks with data"; the
+  difference between the 1M and 10M gains has not been tested.
+
+## 2026-12-26: exploratory control `kd1m-t1m`, KD from a teacher trained on the student's own 1M jets
+
+Same as the `kd1m` KD arm (`dw=0.9, T=1`, seeds 1 to 5, same baselines) except the teacher:
+`teacher1m-full-s1` (17 features, trained on the same 1M jets, test accuracy 0.8239; `teacher_acc` on training
+batches 0.836 to 0.846) in place of the 100M-jet teacher (0.8603). No decision rule. `results/kd1m_t1m.json`.
+
+| Seed | Baseline | KD, 1M-jet teacher | Difference | KD, 100M-jet teacher | Difference |
+|---|---|---|---|---|---|
+| 1 | 0.71548 | 0.71820 | +0.00272 | 0.72077 | +0.00528 |
+| 2 | 0.71456 | 0.71660 | +0.00203 | 0.71929 | +0.00473 |
+| 3 | 0.71426 | 0.71740 | +0.00314 | 0.72055 | +0.00629 |
+| 4 | 0.71519 | 0.71814 | +0.00296 | 0.71932 | +0.00413 |
+| 5 | 0.71455 | 0.71727 | +0.00273 | 0.72109 | +0.00655 |
+
+- KD from the 1M-jet teacher: 5 of 5 positive, mean +0.00272 (standard deviation 0.0004). KD from the 100M-jet
+  teacher gains a further +0.00268 on average (5 of 5 seeds higher).
+- So about half of the `kd1m` gain survives when the teacher has seen no jets beyond the student's 1M, and
+  about half goes with the teacher's 100 times larger training set (or its higher accuracy; the two are not
+  separated).
+- What this does not show: that the surviving half comes from the extra features. A teacher with the same
+  7 features, or a label-smoothing baseline, would give the regularisation-only number; neither has been run.
+  The 1M-jet teacher is one training run (seed 1).
+
 ## Not yet known
 
 - Whether the KD gain holds at 10M training jets (`kd10m` screen, then `base10m` comparison).

@@ -246,8 +246,16 @@ def test_kin_teacher_reads_its_features_by_name_in_the_kin_config_order(kd, full
 def test_teacher_features_default_leaves_the_student_and_teacher_unchanged(kd, full, batch, teacher_ckpt):
     path, original = teacher_ckpt
     a, _ = kd.get_model(full, distill_weight=0.5, teacher_ckpt=path, seed=3, **SMALL)
+    after_a = torch.rand(4)
     b, _ = kd.get_model(full, distill_weight=0.5, teacher_ckpt=path, seed=3, teacher_features='full', **SMALL)
+    after_b = torch.rand(4)
     assert all(torch.equal(x, y) for x, y in zip(a.state_dict().values(), b.state_dict().values()))
+    # the student's init and the RNG state after construction do not depend on the teacher at all:
+    # same as the no-teacher arm, which this change does not touch
+    c, _ = kd.get_model(full, distill_weight=0, seed=3, **SMALL)
+    after_c = torch.rand(4)
+    assert all(torch.equal(x, y) for x, y in zip(a.state_dict().values(), c.state_dict().values()))
+    assert torch.equal(after_a, after_b) and torch.equal(after_a, after_c)
     (inputs, _) = batch
     with torch.no_grad():
         assert torch.equal(b.__dict__['_teacher'](*inputs), original(*inputs))

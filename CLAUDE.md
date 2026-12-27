@@ -28,6 +28,9 @@ Distillation for Dataset Transfer".
   `results/findings.md`. Whether to go on to 100M jets is the owner's decision.
 - 2026-12-27: owner chose attribution at 1M before any more scaling (prereg amendment 8): `kd1m-tkin` (KD from
   the public `ParT_kin.pt`) and `ls1m` (label smoothing 0.1, no teacher), 5 seeds each, on 3090/A10/4090 cards.
+  Result (`results/attribution1m.json`): kin-teacher KD 0.7390 (+0.0242 over baseline, 5 of 5), full-teacher KD
+  0.7202 (+0.0054), label smoothing +0.0004. The extra features are not shown to add anything; the
+  kinematics-only teacher is the better teacher at every seed. Next step is the owner's decision.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 
 ## Layout

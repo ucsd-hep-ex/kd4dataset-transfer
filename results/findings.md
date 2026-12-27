@@ -293,3 +293,44 @@ batches 0.836 to 0.846) in place of the 100M-jet teacher (0.8603). No decision r
 - Whether the KD gain holds at 10M training jets (`kd10m` screen, then `base10m` comparison).
 - Whether a distilled student transfers better to TopLandscape (not registered yet).
 - Why the 2025 `kin_mean` evaluation gave 0.4420 (suspected train/evaluation fill mismatch; not checked).
+
+## 2026-12-27: attribution at 1M jets (prereg amendment 8)
+
+All 20 rows of `results/attribution1m.json` (`runs results kd1m kd1m-tkin ls1m`), test accuracy and AUC on the 5M
+test jets, seeds 1 to 5. Every `kd1m-tkin` run logged `Teacher features: kin idx=[0, 1, 2, 3, 4, 15, 16]`, a strict
+load of `ParT_kin.pt` (235 tensors) and `teacher_acc` 0.747 on training batches (`weaver.log` of seeds 1 and 5 read).
+
+| Arm (1M training jets, kinematics-only student) | Accuracy, seeds 1 to 5 | Mean | Mean AUC | Mean gain over baseline |
+|---|---|---|---|---|
+| Baseline (`kd1m-dw0`) | 0.71548, 0.71456, 0.71426, 0.71519, 0.71455 | 0.71481 | 0.95715 | |
+| Label smoothing 0.1 (`ls1m`) | 0.71615, 0.71570, 0.71474, 0.71415, 0.71528 | 0.71520 | 0.95673 | +0.00040 (4 of 5 positive) |
+| KD, full-feature teacher (`kd1m`) | 0.72077, 0.71929, 0.72055, 0.71932, 0.72109 | 0.72021 | 0.95875 | +0.00540 (5 of 5) |
+| KD, kinematics-only teacher (`kd1m-tkin`) | 0.73899, 0.73910, 0.73896, 0.73894, 0.73918 | 0.73903 | 0.96394 | +0.02423 (5 of 5) |
+
+Preregistered quantities:
+- F(s), full-teacher KD minus kin-teacher KD: -0.01822, -0.01981, -0.01840, -0.01962, -0.01809; mean -0.01883,
+  0 of 5 positive. Rule not met: **not shown that the extra features add to the gain.**
+- S(s), full-teacher KD minus label smoothing: +0.00461, +0.00359, +0.00582, +0.00518, +0.00582; mean +0.00500,
+  5 of 5 positive. Rule met: **the gain is more than label smoothing at 0.1.**
+
+Beyond the rules (descriptive; the rule for F tested one direction only and set no rule for the reverse):
+- F is negative at every seed, by about 0.019. With the same loss, weight, temperature, data and budget, the
+  kinematics-only teacher gives about 4.5 times the gain of the full-feature teacher, although it is the weaker
+  model (0.74547 against 0.86031 on these test jets).
+- The 1M-jet student taught by `ParT_kin.pt` (0.73903) is above the 10M-jet baselines trained from labels
+  (0.73595 to 0.73662) and 0.0064 below its teacher.
+- Label smoothing at 0.1 gives no gain here (and lower AUC), so generic target softening at that value does not
+  explain either KD gain.
+
+What this does and does not show:
+- It does not support the project's premise at 1M jets: nothing here shows that the teacher's extra features
+  help a kinematics-only student. A teacher that sees what the student sees is the better teacher. One reading
+  (not tested): the full-feature teacher's outputs depend on inputs the student lacks, so part of its soft target
+  is unpredictable from kinematics and acts as noise.
+- Both teachers were trained on 100M jets that include the student's 1M. So `kd1m-tkin` measures how well soft
+  labels carry a 100M-jet kinematics-only model into a student that sees 1M jets; it is not a claim about
+  features. `kd1m-t1m` showed that about half of the full-teacher gain needs the teacher's larger training set.
+- Not tested: other temperatures or weights for either teacher at 1M (the full teacher's best setting may
+  differ), more student data (at 10M the kin teacher's own ceiling, 0.7455, is close to the baseline), and
+  transfer to other datasets, which is the project's actual target.
+- Pairing by seed is nominal (see the audit note), and the kd1m KD numbers were known before these runs.

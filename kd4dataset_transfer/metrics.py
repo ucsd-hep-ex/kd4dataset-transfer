@@ -51,12 +51,39 @@ def compute(labels, scores, classes=CLASSES, sig_eff=SIG_EFF, bkg='QCD'):
     return out
 
 
+def load_top_predictions(paths):
+    """Labels (1 = top) and the top score from prediction files made with configs/data/top_kin.yaml."""
+    import uproot
+    labels, scores = [], []
+    for path in paths:
+        with uproot.open(path) as f:
+            arr = f[f.keys()[0]].arrays(['jet_isTop', 'jet_isQCD', 'score_jet_isTop', 'score_jet_isQCD'], library='np')
+        assert np.all(arr['jet_isTop'] + arr['jet_isQCD'] == 1)
+        labels.append(arr['jet_isTop'].astype(np.int64))
+        scores.append(np.stack([arr['score_jet_isQCD'], arr['score_jet_isTop']], 1).astype(np.float64))
+    return np.concatenate(labels), np.concatenate(scores)
+
+
+def compute_top(labels, scores):
+    """TopLandscape metrics of the ParT paper: accuracy, AUC and QCD rejection at 50% and 30% top efficiency.
+    `scores` has columns (QCD, top)."""
+    from sklearn.metrics import roc_auc_score
+    p_top = scores[:, 1] / np.clip(scores.sum(1), 1e-12, None)
+    out = {'n': int(len(labels)), 'accuracy': float(np.mean(scores.argmax(1) == labels))}
+    if len(np.unique(labels)) == 2:
+        out['auc'] = float(roc_auc_score(labels, p_top))
+        for eff in (0.5, 0.3):
+            out['rej_%g' % (100 * eff)] = rejection(p_top[labels == 1], p_top[labels == 0], eff)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('paths', nargs='+')
     ap.add_argument('--json', default=None)
+    ap.add_argument('--task', default='jetclass', choices=['jetclass', 'top'])
     args = ap.parse_args()
-    res = compute(*load_predictions(args.paths))
+    res = compute_top(*load_top_predictions(args.paths)) if args.task == 'top' else compute(*load_predictions(args.paths))
     for k, v in res.items():
         print('%-16s %s' % (k, ('%.5f' % v) if isinstance(v, float) and v < 10 else ('%.0f' % v if isinstance(v, float) else v)))
     if args.json:

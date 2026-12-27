@@ -130,6 +130,17 @@ for _g, (_ckpt, _feat, _note) in TEACHER_GRID.items():
                      options=(('distill_weight', 0.9), ('temp', 1), ('seed', _s), ('teacher_ckpt', _ckpt),
                               ('teacher_features', _feat))))
 
+# --- TopLandscape fine-tuning path (prereg amendment 9: path and smoke test only, no comparison yet) ------------
+# the ParT-FineTune recipe of upstream train_TopLandscape.sh; the pretrained backbone is loaded strictly by
+# networks/finetune_part.py instead of weaver's --load-model-weights
+TOP_FINETUNE = dict(network='finetune_part.py', data_config='top_kin.yaml', dataset='top', start_lr=1e-4, num_epochs=20,
+                    samples_per_epoch=2400 * 512, samples_per_epoch_val=800 * 512,
+                    extra=('--optimizer-option', 'weight_decay', '0.01', '--optimizer-option', 'lr_mult', '("fc.*",50)',
+                           '--lr-scheduler', 'none'))
+register(Run('smoke-top-ft-kin-s1', 'smoke', 'TopLandscape fine-tuning of the public ParT_kin.pt, 2 short epochs',
+             options=(('pretrained', KIN_CKPT), ('seed', 1)),
+             **{**TOP_FINETUNE, 'num_epochs': 2, 'samples_per_epoch': 100 * 512, 'samples_per_epoch_val': 50 * 512}))
+
 # which copy counts, from the watcher logs (prereg amendments 2 to 6). For the three kd1m entries the original had
 # run 5 to 7 epochs and been evicted before its copy started: see the note on amendments 3 and 4 in the prereg.
 CHOSEN.update({

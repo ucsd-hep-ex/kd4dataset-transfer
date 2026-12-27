@@ -240,6 +240,21 @@ GPU resource name it counts, and whether it expects a job-name prefix other than
      run them.
    - GPU policy while away: A100s only, at most 7 pods, each run submitted once, pending pods wait, no copies.
 
+2. 2026-12-27, TopLandscape fine-tuning path (allowed by "What follows" and amendment 9; Codex agreed it may be
+   built without the owner, the comparison itself may not be run).
+   - Built: `networks/finetune_part.py` (the upstream fine-tune model; the pretrained backbone is loaded by the
+     network file and anything but the old and new heads failing to match is an error, where upstream's
+     `--load-model-weights` only logs it), `configs/data/top_kin.yaml` (the volume's copy, same features and
+     standardisation as `JetClass_kin.yaml`), `Run.dataset='top'` (data arguments of upstream
+     `train_TopLandscape.sh`), `metrics.py --task top` (accuracy, AUC, rejection at 50% and 30%).
+   - Smoke run `smoke-top-ft-kin-s1` (public `ParT_kin.pt`, 2 short epochs) on an L40/L40S card. Not a result.
+   - Found while testing: the public checkpoints use the attention key names of an older torch; torch converts
+     them while loading. A first version of the loader compared key names itself and would have rejected
+     `ParT_kin.pt`; it now judges by what `load_state_dict` reports. On the real `ParT_kin.pt` and on a real
+     `kd_part.py` student the loaded backbone equals `kd_part.load_teacher`'s strict load, tensor by tensor.
+   - Not done: no end-to-end test on synthetic TopLandscape data in `scripts/check.sh`; the cluster smoke run is
+     the end-to-end check. The comparison protocol (which students, seeds, rule) is left for the owner.
+
 ## Open decisions for the owner
 
 1. wandb: not wired in. If wanted, the key must come from a cluster secret, never from a manifest.

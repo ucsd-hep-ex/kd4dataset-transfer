@@ -18,7 +18,8 @@ from dataclasses import dataclass, field
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CODE_FILES = ['networks/kd_part.py', 'networks/example_ParticleTransformer.py', 'configs/data/JetClass_full.yaml', 'configs/data/JetClass_kin.yaml',
-              'kd4dataset_transfer/metrics.py']
+              'kd4dataset_transfer/metrics.py', 'networks/finetune_part.py', 'networks/example_ParticleTransformer_finetune.py',
+              'configs/data/top_kin.yaml']
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,7 @@ class Site:
     gpus: str = '0'
     num_workers: int = 6
     derived_dir: str = ''    # data made by this project from data_dir (e.g. split training files)
+    top_dir: str = ''        # TopLandscape: train_file.parquet, val_file.parquet, test_file.parquet
 
 
 NRP = Site(
@@ -38,6 +40,7 @@ NRP = Site(
     out_root='/kd4dt-vol/zz-kd4dt/runs',
     code_dir='/code',
     derived_dir='/kd4dt-vol/zz-kd4dt/data',
+    top_dir='/kd4dt-vol/AlexTestScripts/data/TopLandscape/TopLandscape',
     teacher_ckpt=('/kd4dt-vol/AlexTestScripts/particle_transformer/training/JetClass/Pythia/full/ParT/'
                   '20250217-025221_example_ParticleTransformer_ranger_lr0.001_batch512/net_best_epoch_state.pt'),
 )
@@ -63,6 +66,7 @@ class Run:
     extra: tuple = ()                   # extra weaver arguments
     train_dir: str = ''                 # '' = data_dir/train_100M; otherwise a directory under site.derived_dir
     copy_of: str = ''                   # same run under another id (other GPU type); the first copy to start counts
+    dataset: str = 'jetclass'           # 'top' = TopLandscape fine-tuning, loaded as in upstream train_TopLandscape.sh
 
     def out_dir(self, site):
         return '%s/%s' % (site.out_root, self.id)
@@ -74,6 +78,8 @@ def weaver_command(run, site):
     if run.needs_teacher:
         opts.append(('teacher_ckpt', site.teacher_ckpt))
     out = run.out_dir(site)
+    if run.dataset == 'top':
+        return top_command(run, site, opts)
     cmd = [
         'weaver',
         '--data-train', '%s/%s' % ('%s/%s' % (site.derived_dir, run.train_dir) if run.train_dir
@@ -93,6 +99,27 @@ def weaver_command(run, site):
         '--num-epochs', str(run.num_epochs), '--gpus', site.gpus,
         '--log', '%s/weaver.log' % out, '--predict-output', '%s/pred.root' % out,
     ]
+    if run.use_amp:
+        cmd.append('--use-amp')
+    return cmd + list(run.extra)
+
+
+def top_command(run, site, opts):
+    """TopLandscape: the data arguments of upstream train_TopLandscape.sh (three parquet files, read into memory by
+    one worker). Optimizer options of the fine-tuning recipe go in `run.extra`."""
+    out = run.out_dir(site)
+    cmd = ['weaver']
+    for split in ('train', 'val', 'test'):
+        cmd += ['--data-%s' % split, '%s/%s_file.parquet' % (site.top_dir, split)]
+    cmd += ['--data-config', '%s/%s' % (site.code_dir, run.data_config),
+            '--network-config', '%s/%s' % (site.code_dir, run.network)]
+    for k, v in opts:
+        cmd += ['--network-option', str(k), repr(v) if isinstance(v, str) else str(v)]
+    cmd += ['--model-prefix', '%s/net' % out, '--num-workers', '1', '--fetch-step', '1', '--in-memory',
+            '--batch-size', str(run.batch_size), '--start-lr', '%g' % run.start_lr, '--optimizer', 'ranger',
+            '--samples-per-epoch', str(run.samples_per_epoch), '--samples-per-epoch-val', str(run.samples_per_epoch_val),
+            '--num-epochs', str(run.num_epochs), '--gpus', site.gpus,
+            '--log', '%s/weaver.log' % out, '--predict-output', '%s/pred.root' % out]
     if run.use_amp:
         cmd.append('--use-amp')
     return cmd + list(run.extra)
@@ -136,7 +163,7 @@ cat > "$OUT/run_meta.json" <<'EOF'
 {meta}
 EOF
 {cmd} 2>&1 | tee -a "$OUT/train.log"
-python "$OUT/code/metrics.py" "$OUT"/pred*.root --json "$OUT/metrics.json" | tee -a "$OUT/train.log"
+python "$OUT/code/metrics.py" "$OUT"/pred*.root{metrics_args} --json "$OUT/metrics.json" | tee -a "$OUT/train.log"
 '''
 
 # 'a40' was dropped 2026-12-25: no Nautilus node offers `nvidia.com/a40` (A40 nodes expose only `nvidia.com/pgpu`)
@@ -169,7 +196,7 @@ def job_script(run, site=NRP, code_src='/code-ro', setup=SETUP):
     argv = weaver_command(run, job_site)
     meta = json.dumps({'id': run.id, 'group': run.group, 'code': digest, 'command': argv}, indent=1)
     return JOB_SCRIPT.format(out=run.out_dir(site), id=run.id, meta=meta, cmd=shlex.join(argv), code_src=code_src,
-                             setup=setup)
+                             setup=setup, metrics_args=' --task top' if run.dataset == 'top' else '')
 
 
 def manifest(run, site=NRP, gpu='a100', image=IMAGE,

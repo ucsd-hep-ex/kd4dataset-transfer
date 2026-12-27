@@ -41,6 +41,9 @@ Distillation for Dataset Transfer".
   the student picks its features by name.
 - `kd4dataset_transfer/registry.py`: every run. `runs.py`: command builder and Kubernetes manifests.
   `metrics.py`: accuracy, AUC, rejections from prediction files. `synth.py`: synthetic JetClass-like files.
+- `networks/finetune_part.py` with `configs/data/top_kin.yaml`: TopLandscape fine-tuning of a JetClass kin backbone
+  (upstream `ParT-FineTune` recipe, backbone loaded strictly). `networks/example_ParticleTransformer_finetune.py`
+  is the upstream file, unchanged. Runs use `Run.dataset='top'`; metrics with `metrics.py --task top`.
 - `scripts/check.sh`: unit tests, an end-to-end weaver run and a bash run of the job script, all on
   synthetic data (about 4 minutes on 4 CPU cores).
 - `scripts/pilot_cached_kd.py`, `scripts/trim_root.py`: CPU pilot with cached teacher logits.

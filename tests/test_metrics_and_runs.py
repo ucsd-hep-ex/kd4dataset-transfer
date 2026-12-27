@@ -293,3 +293,21 @@ def test_daily_report_expects_the_kin_teachers_accuracy(monkeypatch):
         return [p for p in dr.problems([row], {}, None, None) if 'teacher_acc' in p]
     assert not flagged('kd1m-tkin-dw0.9-t1-s1', 0.745) and flagged('kd1m-tkin-dw0.9-t1-s1', 0.69)
     assert flagged('kd1m-dw0.9-t1-s3', 0.745) and not flagged('kd1m-dw0.9-t1-s3', 0.86)
+
+
+def test_teacher_grid_runs_differ_from_the_kd1m_kd_run_only_in_the_teacher():
+    assert len(registry.TEACHER_GRID) == 3
+    for group, (ckpt, feat, _) in registry.TEACHER_GRID.items():
+        for s in (1, 2, 3, 4, 5):
+            r = runs.RUNS['%s-dw0.9-t1-s%d' % (group, s)]
+            ref = runs.RUNS['kd1m-dw0.9-t1-s%d' % s]
+            assert runs.baseline_of(r).id == 'kd1m-dw0-t1-s%d' % s
+            cmd, ref_cmd = runs.weaver_command(r, runs.NRP), runs.weaver_command(ref, runs.NRP)
+            assert cmd.count('teacher_ckpt') == 1 and cmd[cmd.index('teacher_ckpt') + 1] == "'%s'" % ckpt
+            assert cmd[cmd.index('teacher_features') + 1] == "'%s'" % feat
+            drop = ('--network-option', 'teacher_ckpt', 'teacher_features', "'%s'" % feat, "'%s'" % ckpt,
+                    "'%s'" % runs.NRP.teacher_ckpt)
+            cut = lambda c, i: [x.replace(i, 'ID') for x in c if x not in drop]  # noqa: E731
+            assert cut(cmd, r.id) == cut(ref_cmd, ref.id)
+    # the born-again teacher is the counting copy of the seed-1 baseline
+    assert runs.chosen('kd1m-dw0-t1-s1') in registry.TEACHER_GRID['kd1m-tk1m'][0]

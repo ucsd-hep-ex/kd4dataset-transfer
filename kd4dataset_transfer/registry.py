@@ -110,6 +110,26 @@ for _s in (1, 2, 3, 4, 5):
                  test_glob=TEST_5M, num_epochs=30, samples_per_epoch=1_024_000, **TRAIN_1M_SPLIT,
                  options=(('distill_weight', 0), ('temp', 1), ('seed', _s), ('label_smoothing', 0.1))))
 
+# --- teacher grid at 1M jets (prereg amendment 9): which teacher helps the kinematics-only student? -----------
+# all with the kd1m KD setting (dw=0.9, T=1), seeds 1 to 5, paired with the kd1m baselines
+MODELS = '/kd4dt-vol/AlexTestScripts/particle_transformer/models'
+TEACHER_GRID = {
+    # kin-only teacher trained on the student's own 1M jets: the counting seed-1 kd1m baseline (born-again control,
+    # the kin counterpart of kd1m-t1m)
+    'kd1m-tk1m': ('/kd4dt-vol/zz-kd4dt/runs/kd1m-dw0-t1-s1-a100/net_best_epoch_state.pt', 'kin',
+                  'KD from the 1M-jet kin baseline kd1m-dw0-t1-s1-a100'),
+    # public 13-feature teacher (kinematics + particle ID, 100M jets)
+    'kd1m-tkinpid': (MODELS + '/ParT_kinpid.pt', 'kinpid', 'KD from the public ParT_kinpid.pt'),
+    # public full-feature teacher: same provenance as ParT_kin.pt (the kd1m teacher is a 2025 retraining)
+    'kd1m-tfullpub': (MODELS + '/ParT_full.pt', 'full', 'KD from the public ParT_full.pt'),
+}
+for _g, (_ckpt, _feat, _note) in TEACHER_GRID.items():
+    for _s in (1, 2, 3, 4, 5):
+        register(Run('%s-dw0.9-t1-s%d' % (_g, _s), _g, 'ParT student on 1M jets, ' + _note,
+                     test_glob=TEST_5M, num_epochs=30, samples_per_epoch=1_024_000, **TRAIN_1M_SPLIT,
+                     options=(('distill_weight', 0.9), ('temp', 1), ('seed', _s), ('teacher_ckpt', _ckpt),
+                              ('teacher_features', _feat))))
+
 # which copy counts, from the watcher logs (prereg amendments 2 to 6). For the three kd1m entries the original had
 # run 5 to 7 epochs and been evicted before its copy started: see the note on amendments 3 and 4 in the prereg.
 CHOSEN.update({

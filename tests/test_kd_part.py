@@ -289,3 +289,25 @@ def test_label_smoothing_with_a_teacher_is_an_error(kd, full, teacher_ckpt):
         kd.get_model(full, distill_weight=0.5, teacher_ckpt=path, label_smoothing=0.1, **SMALL)
     with pytest.raises(ValueError):
         kd.get_loss(full, distill_weight=0.5, label_smoothing=0.1)
+
+
+def test_kinpid_teacher_reads_its_features_by_name(kd, full, batch, tmp_path):
+    """Upstream JetClass_kinpid.yaml is JetClass_full.yaml without the four track-displacement features, in the
+    same order; a checkpoint of the upstream network on those 13 names is the teacher_features='kinpid' teacher."""
+    names = feature_names('JetClass_full.yaml')
+    kinpid = [n for n in names if n not in ('part_d0', 'part_d0err', 'part_dz', 'part_dzerr')]
+    assert kd.FEATURE_SETS['kinpid'] == kinpid
+    assert kd.feature_index(names, 'kinpid') == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 16]
+    up = load_module('networks/example_ParticleTransformer.py', 'upstream_part_kinpid')
+    torch.manual_seed(77)
+    original, _ = up.get_model(data_config(kinpid))
+    original.eval()
+    path = str(tmp_path / 'kinpid.pt')
+    torch.save(original.state_dict(), path)
+    model, _ = kd.get_model(full, distill_weight=0.5, teacher_ckpt=path, teacher_features='kinpid', **SMALL)
+    (points, features, vectors, mask), _ = batch
+    by_name = torch.stack([features[:, names.index(n)] for n in kinpid], dim=1)
+    with torch.no_grad():
+        want = original(points, by_name, vectors, mask)
+        assert torch.equal(model.__dict__['_teacher'](points, features, vectors, mask), want)
+        assert not torch.allclose(original(points, features[:, :13], vectors, mask), want)

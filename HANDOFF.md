@@ -215,6 +215,30 @@ GPU resource name it counts, and whether it expects a job-name prefix other than
 - GPUs: at most 2 A100s at a time; no limit on other GPU types.
 - Notion: leave the project page as it is. Do not edit it.
 
+## Decisions made while the owner was away (from 2026-12-27; owner: "Proceed without me and record the decisions made. Discuss with codex before making decisions.")
+
+1. 2026-12-27, next experiments after the attribution result. Codex was asked to rank six options and to look
+   for an artifact behind "kin teacher much better than full teacher".
+   - Codex's view: the result is probably real for these checkpoints and this recipe (same student, teacher built
+     after the student with an RNG reset, features selected by name, strict loading, correct KL); it is not
+     evidence that privileged features are useless in general. It flagged that the full teacher's provenance was
+     unverified, that pairing is nominal and that 5 student seeds do not vary the teacher.
+   - Decided (prereg amendment 9): run `kd1m-tk1m` (kin teacher trained on the student's 1M jets), `kd1m-tkinpid`
+     (public 13-feature teacher) and `kd1m-tfullpub` (public full teacher), 5 seeds each, two-sided rules.
+     `kd1m-tfullpub` was added by Claude after hashing showed the `kd1m` teacher is not the public `ParT_full.pt`.
+   - Decided not to start without the owner: two-teacher KD, a temperature/weight screen, kin-teacher KD at 10M,
+     the 100M run, the TopLandscape comparison. Building and smoke-testing the TopLandscape fine-tuning path is
+     allowed.
+   - Checks done instead of new runs: test predictions are made in eval mode without a teacher and the five
+     `kd1m-tkin` accuracies differ (0.73894 to 0.73918), so the gain is not a teacher leaking into inference.
+     Final KD term and student-teacher agreement on training batches (seed 3 logs): full teacher 0.301 and 0.823,
+     1M full teacher 0.269 and 0.826, kin teacher 0.024 and 0.939. The student cannot reproduce the full-feature
+     teachers' outputs from kinematics.
+   - Codex could not verify: the checkpoints on the volume and their provenance, train/test event overlap, the
+     deployed code of each run, the kinpid checkpoint, the TopLandscape data and recipe. It read tests but did not
+     run them.
+   - GPU policy while away: A100s only, at most 7 pods, each run submitted once, pending pods wait, no copies.
+
 ## Open decisions for the owner
 
 1. wandb: not wired in. If wanted, the key must come from a cluster secret, never from a manifest.

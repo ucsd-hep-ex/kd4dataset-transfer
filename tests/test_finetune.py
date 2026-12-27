@@ -91,7 +91,12 @@ def test_wrong_pretrained_checkpoints_are_errors(ft, kin_ckpt, tmp_path):
         'partial': {k: v for k, v in state.items() if 'cls_blocks' not in k},
         'no_head': {k: v for k, v in state.items() if not k.startswith('mod.fc.')},   # not a JetClass classifier
         'extra': {**state, 'mod.extra.weight': torch.zeros(1)},
+        'no_counters': {k: v for k, v in state.items() if not k.endswith('num_batches_tracked')},
     }
+    attn = next(k for k in state if '.attn.in_proj' in k)
+    alias = attn.replace('.in_proj.', '.in_proj_') if '.in_proj.' in attn else attn.replace('.in_proj_', '.in_proj.')
+    bad['both_names'] = {**state, alias: torch.zeros_like(state[attn])}
+    assert len(bad['no_counters']) < len(state) and alias not in state
     for name, s in bad.items():
         p = str(tmp_path / (name + '.pt'))
         torch.save(s, p)
@@ -133,5 +138,7 @@ def test_top_metrics():
     assert 0.8 < out['auc'] < 1 and out['rej_30'] > out['rej_50'] > 1
     perfect = metrics.compute_top(labels, np.stack([1 - labels, labels], 1).astype(float))
     assert perfect['accuracy'] == 1 and perfect['auc'] == 1 and perfect['rej_50'] == float('inf')
+    tie = metrics.compute_top(np.array([1, 0]), np.array([[0.5, 0.5], [0.5, 0.5]]))
+    assert tie['accuracy'] == 0.5      # a tie is called top
     # columns are (QCD, top): swapping them inverts the classifier
     assert metrics.compute_top(labels, np.stack([p_top, 1 - p_top], 1))['auc'] == pytest.approx(1 - out['auc'])

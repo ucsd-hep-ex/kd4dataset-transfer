@@ -188,8 +188,8 @@ def problems(rows, jobs, kerr, now):
             p.append('%s running but train.log unchanged for %.0f min' % (rid, (now - row['log_mod']).total_seconds() / 60))
         if lg.get('nan'):
             p.append('%s: nan in train.log' % rid)
-        # the kinematics-only teacher scores 0.745 on test jets; the full-feature ones are above 0.8 on training jets
-        floor = 0.70 if R.option(row['run'], 'teacher_features') == 'kin' else 0.80
+        # test accuracy of the public teachers: kin 0.745, kinpid 0.791, full 0.86; the floor sits about 0.04 below
+        floor = {'kin': 0.70, 'kinpid': 0.75}.get(R.option(row['run'], 'teacher_features'), 0.80)
         if lg.get('teacher_acc') is not None and lg['teacher_acc'] < floor:
             p.append('%s: teacher_acc %.3f below %.2f' % (rid, lg['teacher_acc'], floor))
     return p

@@ -69,7 +69,8 @@ def compute_top(labels, scores):
     `scores` has columns (QCD, top)."""
     from sklearn.metrics import roc_auc_score
     p_top = scores[:, 1] / np.clip(scores.sum(1), 1e-12, None)
-    out = {'n': int(len(labels)), 'accuracy': float(np.mean(scores.argmax(1) == labels))}
+    # a tie counts as top, as in weaver, whose first class is top
+    out = {'n': int(len(labels)), 'accuracy': float(np.mean((scores[:, 1] >= scores[:, 0]) == labels))}
     if len(np.unique(labels)) == 2:
         out['auc'] = float(roc_auc_score(labels, p_top))
         for eff in (0.5, 0.3):

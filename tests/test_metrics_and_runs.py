@@ -293,6 +293,8 @@ def test_daily_report_expects_the_kin_teachers_accuracy(monkeypatch):
         return [p for p in dr.problems([row], {}, None, None) if 'teacher_acc' in p]
     assert not flagged('kd1m-tkin-dw0.9-t1-s1', 0.745) and flagged('kd1m-tkin-dw0.9-t1-s1', 0.69)
     assert flagged('kd1m-dw0.9-t1-s3', 0.745) and not flagged('kd1m-dw0.9-t1-s3', 0.86)
+    assert not flagged('kd1m-tkinpid-dw0.9-t1-s1', 0.791) and flagged('kd1m-tkinpid-dw0.9-t1-s1', 0.745)
+    assert flagged('kd1m-tfullpub-dw0.9-t1-s1', 0.791) and not flagged('kd1m-tk1m-dw0.9-t1-s1', 0.76)
 
 
 def test_teacher_grid_runs_differ_from_the_kd1m_kd_run_only_in_the_teacher():

@@ -47,6 +47,13 @@ def load_backbone(model, ckpt):
     old_head = [k for k in state if k.startswith('mod.fc.')]
     body = {k: v for k, v in state.items() if not k.startswith('mod.fc.')}
     new_head = {k for k in model.state_dict() if k.startswith('fc.')}
+    # two things load_state_dict would not report: the same attention tensor under its old and its new name (one
+    # silently overwrites the other), and absent BatchNorm counters (torch fills them in)
+    canon = [k.replace('.in_proj_', '.in_proj.') for k in body]
+    counters = {k for k in model.state_dict() if k.endswith('num_batches_tracked')}
+    if len(set(canon)) != len(canon) or not counters <= set(body):
+        raise RuntimeError('%s: duplicate attention keys or missing BatchNorm counters %s'
+                           % (ckpt, sorted(counters - set(body))[:3]))
     missing, unexpected = model.load_state_dict(body, strict=False)   # shape mismatches raise here
     if not old_head or set(missing) != new_head or unexpected:
         raise RuntimeError('%s is not a JetClass ParT checkpoint for this backbone: %d head tensors, missing %s, '

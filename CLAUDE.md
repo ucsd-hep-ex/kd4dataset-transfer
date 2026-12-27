@@ -31,6 +31,14 @@ Distillation for Dataset Transfer".
   Result (`results/attribution1m.json`): kin-teacher KD 0.7390 (+0.0242 over baseline, 5 of 5), full-teacher KD
   0.7202 (+0.0054), label smoothing +0.0004. The extra features are not shown to add anything; the
   kinematics-only teacher is the better teacher at every seed. Next step is the owner's decision.
+- 2026-12-27, owner away about two days ("Proceed without me and record the decisions made. Discuss with codex
+  before making decisions."). Decisions are logged in `HANDOFF.md`, "Decisions made while the owner was away".
+  Prereg amendment 9 (teacher grid at 1M): `kd1m-tk1m` (5 runs) and `kd1m-tkinpid` seeds 1, 2 submitted on A100s
+  on 2026-12-27. Still to submit as A100 pods free up (never more than 7 running or pending, each run once, no
+  copies): `kd1m-tkinpid` seeds 3 to 5, then `kd1m-tfullpub` seeds 1 to 5, the latter only if `ParT_full.pt` scores
+  0.85 to 0.87 in `/kd4dt-vol/zz-kd4dt/eval/public-test5m/ParT_full/metrics.json`. Do not use AskUserQuestion
+  while the owner is away. TopLandscape fine-tuning path built; only `smoke-top-ft-kin-s1` is launched, and the
+  transfer comparison is the owner's to design.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 
 ## Layout

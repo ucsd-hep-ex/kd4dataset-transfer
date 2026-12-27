@@ -232,8 +232,9 @@ GPU resource name it counts, and whether it expects a job-name prefix other than
    - Checks done instead of new runs: test predictions are made in eval mode without a teacher and the five
      `kd1m-tkin` accuracies differ (0.73894 to 0.73918), so the gain is not a teacher leaking into inference.
      Final KD term and student-teacher agreement on training batches (seed 3 logs): full teacher 0.301 and 0.823,
-     1M full teacher 0.269 and 0.826, kin teacher 0.024 and 0.939. The student cannot reproduce the full-feature
-     teachers' outputs from kinematics.
+     1M full teacher 0.269 and 0.826, kin teacher 0.024 and 0.939. Under this recipe the trained students match
+     the kin teacher far more closely than the full-feature teachers. That the full-feature targets cannot be
+     predicted from kinematics is a hypothesis consistent with this, not something these numbers establish.
    - Codex could not verify: the checkpoints on the volume and their provenance, train/test event overlap, the
      deployed code of each run, the kinpid checkpoint, the TopLandscape data and recipe. It read tests but did not
      run them.

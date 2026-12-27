@@ -310,4 +310,5 @@ def test_teacher_grid_runs_differ_from_the_kd1m_kd_run_only_in_the_teacher():
             cut = lambda c, i: [x.replace(i, 'ID') for x in c if x not in drop]  # noqa: E731
             assert cut(cmd, r.id) == cut(ref_cmd, ref.id)
     # the born-again teacher is the counting copy of the seed-1 baseline
-    assert runs.chosen('kd1m-dw0-t1-s1') in registry.TEACHER_GRID['kd1m-tk1m'][0]
+    assert registry.TEACHER_GRID['kd1m-tk1m'][0] == '%s/%s/net_best_epoch_state.pt' % (
+        runs.NRP.out_root, runs.chosen('kd1m-dw0-t1-s1'))

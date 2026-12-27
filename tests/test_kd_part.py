@@ -212,3 +212,72 @@ def test_pfn_student_and_teacher(kd, full, batch, tmp_path):
     loss = kd.get_loss(full, distill_weight=0.5)
     (inputs, label) = batch
     assert loss(student.train()(*inputs), label).item() > 0
+
+
+def test_kin_teacher_reads_its_features_by_name_in_the_kin_config_order(kd, full, batch, tmp_path):
+    """A checkpoint of the upstream network on JetClass_kin.yaml, loaded as teacher_features='kin' under the full
+    data config, gives the logits the upstream network gives on the 7 features in the kin config's order."""
+    kin_names = feature_names('JetClass_kin.yaml')
+    assert kin_names == kd.KIN
+    up = load_module('networks/example_ParticleTransformer.py', 'upstream_part_kin')
+    torch.manual_seed(321)
+    original, _ = up.get_model(data_config(kin_names))
+    original.eval()
+    path = str(tmp_path / 'kin.pt')
+    torch.save(original.state_dict(), path)
+    model, _ = kd.get_model(full, distill_weight=0.5, teacher_ckpt=path, teacher_features='kin', **SMALL)
+    # a 7-feature checkpoint is not a full-feature teacher: without the option the strict load fails
+    with pytest.raises(RuntimeError):
+        kd.get_model(full, distill_weight=0.5, teacher_ckpt=path, **SMALL)
+    teacher = model.__dict__['_teacher']
+    (points, features, vectors, mask), _ = batch
+    names = feature_names('JetClass_full.yaml')
+    by_name = torch.stack([features[:, names.index(n)] for n in kin_names], dim=1)
+    with torch.no_grad():
+        want = original(points, by_name, vectors, mask)
+        assert torch.equal(teacher(points, features, vectors, mask), want)
+        # the 2025 failure: deta and dphi read from the wrong slots
+        assert not torch.allclose(original(points, features[:, :7], vectors, mask), want)
+        # in training the loss receives exactly these logits
+        model.train()(points, features, vectors, mask)
+        assert torch.equal(model.__dict__['_teacher_logits'], want.float())
+
+
+def test_teacher_features_default_leaves_the_student_and_teacher_unchanged(kd, full, batch, teacher_ckpt):
+    path, original = teacher_ckpt
+    a, _ = kd.get_model(full, distill_weight=0.5, teacher_ckpt=path, seed=3, **SMALL)
+    b, _ = kd.get_model(full, distill_weight=0.5, teacher_ckpt=path, seed=3, teacher_features='full', **SMALL)
+    assert all(torch.equal(x, y) for x, y in zip(a.state_dict().values(), b.state_dict().values()))
+    (inputs, _) = batch
+    with torch.no_grad():
+        assert torch.equal(b.__dict__['_teacher'](*inputs), original(*inputs))
+
+
+def test_label_smoothing_changes_only_the_training_loss_of_the_no_teacher_arm(kd, full, batch):
+    plain, _ = kd.get_model(full, distill_weight=0, seed=5, **SMALL)
+    model, _ = kd.get_model(full, distill_weight=0, seed=5, label_smoothing=0.1, **SMALL)
+    # same student, no teacher, and the option does not reach the architecture
+    assert model.__dict__['_teacher'] is None
+    assert all(torch.equal(x, y) for x, y in zip(plain.state_dict().values(), model.state_dict().values()))
+    loss = kd.get_loss(full, distill_weight=0, label_smoothing=0.1)
+    (inputs, label) = batch
+    logits = model.train()(*inputs)
+    logp = F.log_softmax(logits, 1)
+    expected = (0.9 * F.nll_loss(logp, label) + 0.1 * (-logp.mean(1)).mean())
+    assert torch.allclose(loss(logits, label), expected, atol=1e-6)
+    assert not torch.allclose(loss(logits, label), F.cross_entropy(logits, label))
+    # validation loss stays plain cross-entropy
+    logits = model.eval()(*inputs)
+    assert torch.equal(loss(logits, label), F.cross_entropy(logits, label))
+    # label_smoothing = 0 is the old path
+    zero = kd.get_loss(full, distill_weight=0, label_smoothing=0)
+    logits = model.train()(*inputs)
+    assert torch.equal(zero(logits, label), F.cross_entropy(logits, label))
+
+
+def test_label_smoothing_with_a_teacher_is_an_error(kd, full, teacher_ckpt):
+    path, _ = teacher_ckpt
+    with pytest.raises(ValueError):
+        kd.get_model(full, distill_weight=0.5, teacher_ckpt=path, label_smoothing=0.1, **SMALL)
+    with pytest.raises(ValueError):
+        kd.get_loss(full, distill_weight=0.5, label_smoothing=0.1)

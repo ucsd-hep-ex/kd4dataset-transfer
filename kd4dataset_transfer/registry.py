@@ -97,6 +97,19 @@ for _id in ('kd10m-dw0.5-t1-s1', 'kd10m-dw0.5-t2-s1', 'kd10m-dw0.5-t4-s1', 'kd10
             'base10m-dw0-s2', 'teacher1m-full-s1'):
     register(dataclasses.replace(RUNS[_id], id=_id + '-l40', note=RUNS[_id].note + ', L40/L40S copy', copy_of=_id))
 
+# --- attribution at 1M jets (prereg amendment 8): is the kd1m gain from the teacher's extra features? ----------
+# kd1m-tkin: the kd1m KD setting with the public kinematics-only ParT (100M jets) as the teacher
+KIN_CKPT = '/kd4dt-vol/AlexTestScripts/particle_transformer/models/ParT_kin.pt'
+# ls1m: the kd1m baseline with label smoothing 0.1 and no teacher
+for _s in (1, 2, 3, 4, 5):
+    register(Run('kd1m-tkin-dw0.9-t1-s%d' % _s, 'kd1m-tkin', 'ParT student on 1M jets, KD from the public ParT_kin.pt',
+                 test_glob=TEST_5M, num_epochs=30, samples_per_epoch=1_024_000, **TRAIN_1M_SPLIT,
+                 options=(('distill_weight', 0.9), ('temp', 1), ('seed', _s), ('teacher_ckpt', KIN_CKPT),
+                          ('teacher_features', 'kin'))))
+    register(Run('ls1m-e0.1-s%d' % _s, 'ls1m', 'ParT student on 1M jets, label smoothing 0.1, no teacher',
+                 test_glob=TEST_5M, num_epochs=30, samples_per_epoch=1_024_000, **TRAIN_1M_SPLIT,
+                 options=(('distill_weight', 0), ('temp', 1), ('seed', _s), ('label_smoothing', 0.1))))
+
 # which copy counts, from the watcher logs (prereg amendments 2 to 6). For the three kd1m entries the original had
 # run 5 to 7 epochs and been evicted before its copy started: see the note on amendments 3 and 4 in the prereg.
 CHOSEN.update({

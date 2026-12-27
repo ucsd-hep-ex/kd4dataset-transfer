@@ -217,18 +217,23 @@ def manifest(run, site=NRP, gpu='a100', image=IMAGE,
 RESULTS_URL = 'https://kd4dt-vol.nrp-nautilus.io/zz-kd4dt/runs'
 
 
+TARGET_OPTIONS = ('distill_weight', 'temp', 'teacher_ckpt', 'teacher_features', 'label_smoothing')
+
+
 def option(run, name, default=None):
     return dict(run.options).get(name, default)
 
 
 def baseline_of(run, registry=None):
-    """The distill_weight=0 run that differs from `run` only in distill_weight and temp (same seed, data, budget)."""
+    """The plain run (distill_weight=0, no label smoothing) that differs from `run` only in how its training
+    targets are made: distill_weight, temp, teacher and label smoothing (same seed, data, budget)."""
     def key(r):
         return (r.network, r.data_config, option(r, 'seed'), r.train_dir, r.train_glob, r.test_glob, r.batch_size, r.start_lr,
                 r.num_epochs, r.samples_per_epoch, r.samples_per_epoch_val, r.use_amp, r.extra,
-                tuple(kv for kv in r.options if kv[0] not in ('distill_weight', 'temp', 'teacher_ckpt')))
+                tuple(kv for kv in r.options if kv[0] not in TARGET_OPTIONS))
     hits = [b for b in (registry or RUNS).values()
-            if option(b, 'distill_weight', 0) == 0 and not b.copy_of and key(b) == key(run)]
+            if option(b, 'distill_weight', 0) == 0 and not option(b, 'label_smoothing', 0) and not b.copy_of
+            and key(b) == key(run)]
     return hits[0] if len(hits) == 1 else None
 
 
@@ -275,7 +280,9 @@ def results(selected, root=RESULTS_URL, registry=None):
                'temp': option(o, 'temp'), 'seed': option(o, 'seed'), 'metrics': read_metrics(root, cid) if cid else None}
         if cid is None:
             row['unresolved'] = True
-        base = baseline_of(o, reg) if row['distill_weight'] else None
+        if option(o, 'label_smoothing', 0):
+            row['label_smoothing'] = option(o, 'label_smoothing')
+        base = baseline_of(o, reg) if row['distill_weight'] or row.get('label_smoothing') else None
         if base is not None:
             bid = chosen(base.id, reg)
             row['baseline'] = bid or base.id

@@ -246,3 +246,50 @@ def test_split_training_files_give_every_worker_every_class():
             assert {f[0] for f in mine} == set('ABCDEFGHIJ') and len(mine) == 120 // workers
     # the old layout (one file per class) did not
     assert len({f[0] for f in sorted('%s_000.root' % c for c in 'ABCDEFGHIJ')[0::6]}) == 2
+
+
+def test_attribution_runs_pair_with_the_kd1m_baselines_and_leave_old_pairings_alone(tmp_path):
+    for s in (1, 2, 3, 4, 5):
+        base = 'kd1m-dw0-t1-s%d' % s
+        tkin, ls = runs.RUNS['kd1m-tkin-dw0.9-t1-s%d' % s], runs.RUNS['ls1m-e0.1-s%d' % s]
+        assert runs.baseline_of(tkin).id == base and runs.baseline_of(ls).id == base
+        # a label-smoothing run is dw=0 but is never taken as a baseline: the old pairings still resolve
+        assert runs.baseline_of(runs.RUNS['kd1m-dw0.9-t1-s%d' % s]).id == base
+        assert runs.baseline_of(runs.RUNS['kd1m-t1m-dw0.9-t1-s%d' % s]).id == base
+        # the kin teacher is named explicitly; the site's full-feature teacher is not appended
+        cmd = runs.weaver_command(tkin, runs.NRP)
+        assert cmd.count('teacher_ckpt') == 1 and "'%s'" % registry.KIN_CKPT in cmd and "'%s'" % runs.NRP.teacher_ckpt not in cmd
+        assert cmd[cmd.index('teacher_features') + 1] == "'kin'"
+        # apart from the teacher, the command is that of the kd1m KD run
+        kd_cmd = runs.weaver_command(runs.RUNS['kd1m-dw0.9-t1-s%d' % s], runs.NRP)
+        cut = lambda c: [x.replace(tkin.id, 'ID').replace('kd1m-dw0.9-t1-s%d' % s, 'ID') for x in c  # noqa: E731
+                         if x not in ('--network-option', 'teacher_ckpt', 'teacher_features', "'kin'",
+                                      "'%s'" % registry.KIN_CKPT, "'%s'" % runs.NRP.teacher_ckpt)]
+        assert cut(cmd) == cut(kd_cmd)
+        ls_cmd = runs.weaver_command(ls, runs.NRP)
+        assert ls_cmd[ls_cmd.index('label_smoothing') + 1] == '0.1' and 'teacher_ckpt' not in ls_cmd
+
+    def write(run_id, acc):
+        os.makedirs(tmp_path / run_id)
+        json.dump({'n': 10, 'accuracy': acc, 'auc': 0.9}, open(tmp_path / run_id / 'metrics.json', 'w'))
+    # seed 1's baseline counts through its recorded A100 copy
+    write('kd1m-dw0-t1-s1-a100', 0.60), write('kd1m-dw0-t1-s1', 0.10)
+    write('kd1m-tkin-dw0.9-t1-s1', 0.63), write('ls1m-e0.1-s1', 0.61)
+    rows = {r['id']: r for r in runs.results(runs.select(['kd1m-tkin', 'ls1m']), str(tmp_path))}
+    assert rows['kd1m-tkin-dw0.9-t1-s1']['baseline'] == 'kd1m-dw0-t1-s1-a100'
+    assert rows['kd1m-tkin-dw0.9-t1-s1']['diff_accuracy'] == pytest.approx(0.03)
+    assert rows['ls1m-e0.1-s1']['diff_accuracy'] == pytest.approx(0.01)
+    assert rows['ls1m-e0.1-s1']['label_smoothing'] == 0.1 and rows['ls1m-e0.1-s1']['distill_weight'] == 0
+
+
+def test_daily_report_expects_the_kin_teachers_accuracy(monkeypatch):
+    spec = importlib.util.spec_from_file_location(
+        'daily_report', os.path.join(os.path.dirname(__file__), '..', 'scripts', 'daily_report.py'))
+    dr = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dr)
+
+    def flagged(run_id, acc):
+        row = {'run': runs.RUNS[run_id], 'job': {}, 'log': {'teacher_acc': acc}, 'state': 'done', 'log_mod': None}
+        return [p for p in dr.problems([row], {}, None, None) if 'teacher_acc' in p]
+    assert not flagged('kd1m-tkin-dw0.9-t1-s1', 0.745) and flagged('kd1m-tkin-dw0.9-t1-s1', 0.69)
+    assert flagged('kd1m-dw0.9-t1-s3', 0.745) and not flagged('kd1m-dw0.9-t1-s3', 0.86)

@@ -26,6 +26,8 @@ Distillation for Dataset Transfer".
   about +0.002). Control `kd1m-t1m` (teacher trained on the student's 1M jets): +0.0027, about half of the
   `kd1m` gain. Open confounders (baseline overfitting, attribution to the extra features) are in
   `results/findings.md`. Whether to go on to 100M jets is the owner's decision.
+- 2026-12-27: owner chose attribution at 1M before any more scaling (prereg amendment 8): `kd1m-tkin` (KD from
+  the public `ParT_kin.pt`) and `ls1m` (label smoothing 0.1, no teacher), 5 seeds each, on 3090/A10/4090 cards.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 
 ## Layout
@@ -59,12 +61,14 @@ uv run python tests/update_snapshot.py                        # after adding run
 - A run is its registry entry. Never edit a launched run; add a new id. `tests/test_metrics_and_runs.py`
   fails if a registered command changes.
 - Every comparison is paired: same `seed`, same data config, same loop; arms differ only in
-  `distill_weight` and `temp`. The baseline of a KD run is the `distill_weight=0` run through `kd_part.py`.
+  `distill_weight` and `temp` (and, for the 1M attribution runs, the teacher or `label_smoothing`). The
+  baseline of a KD run is the `distill_weight=0` run through `kd_part.py` without label smoothing.
 - Write the decision rule in `results/prereg/` before launching. Report exploratory arms as exploratory.
 - Numbers come from `metrics.json` (rescored from `pred.root`, collected with the `results` command) or
   from a named log line, never from memory. A KD run is compared with `runs.baseline_of(run)` only.
 - Every option of `kd_part.py` has a test. Add the test with the option.
-- A KD run must log `Teacher: ... tensors loaded strictly` and `KD step ...: teacher_acc=` near 0.86.
+- A KD run must log `Teacher: ... tensors loaded strictly` and `KD step ...: teacher_acc=` near 0.86
+  (near 0.745 with the kinematics-only teacher, `teacher_features=kin`).
   The run aborts by itself if teacher accuracy is below 0.5 after 200 steps; do not lower that guard on
   real data.
 - Kubernetes objects are named `zz-kd4dt-*`. Logs and outputs go to the volume, because finished jobs

@@ -15,6 +15,10 @@ Network options (pass as `--network-option <name> <value>`):
   teacher_arch      'part' (default) or 'pfn'
   student_arch      'part' (default) or 'pfn'
   student_features  'kin' (default), 'kinpid' or 'full'
+  teacher_features  'full' (default), 'kin' or 'kinpid': the features the teacher was trained on, in the
+                    order of FEATURE_SETS (the order of configs/data/JetClass_kin.yaml for 'kin')
+  label_smoothing   smoothing of the training cross-entropy when distill_weight = 0 (default 0 = none);
+                    a no-teacher control, not allowed together with distill_weight > 0
   seed              seeds init and data order so that arms of a comparison are paired
   kd_log_every      steps between log lines with CE, KD and teacher accuracy (default 500)
   teacher_min_acc   abort if the teacher's accuracy on training batches is below this after
@@ -41,7 +45,7 @@ FEATURE_SETS = {'kin': KIN, 'kinpid': KIN[:5] + PID + KIN[5:], 'full': None}
 
 OWN_OPTIONS = {
     'distill_weight': 0.0, 'temp': 2.0, 'teacher_ckpt': None, 'teacher_arch': 'part', 'student_arch': 'part',
-    'student_features': 'kin', 'seed': None, 'kd_log_every': 500, 'teacher_min_acc': 0.5, 'teacher_check_steps': 200,
+    'student_features': 'kin', 'teacher_features': 'full', 'label_smoothing': 0.0, 'seed': None, 'kd_log_every': 500, 'teacher_min_acc': 0.5, 'teacher_check_steps': 200,
 }
 _STATE = {}
 
@@ -175,9 +179,10 @@ def feature_index(names, feature_set):
     return [names.index(f) for f in wanted]
 
 
-def load_teacher(arch, input_dim, num_classes, ckpt, **kwargs):
-    """Build the teacher and load its checkpoint strictly: a wrong or partial checkpoint is an error."""
-    teacher, _ = _build(arch, input_dim, num_classes, **kwargs)
+def load_teacher(arch, input_dim, num_classes, ckpt, feature_idx=None, **kwargs):
+    """Build the teacher and load its checkpoint strictly: a wrong or partial checkpoint is an error.
+    `feature_idx` selects the teacher's input features from the data config's (None = all)."""
+    teacher, _ = _build(arch, input_dim, num_classes, feature_idx, **kwargs)
     state = torch.load(ckpt, map_location='cpu')
     teacher.load_state_dict(state, strict=True)
     teacher.eval()
@@ -200,11 +205,17 @@ def get_model(data_config, **kwargs):
     if float(own['distill_weight']) > 0:
         if not own['teacher_ckpt']:
             raise ValueError('distill_weight > 0 needs --network-option teacher_ckpt <path>')
+        if float(own['label_smoothing']) > 0:
+            raise ValueError('label_smoothing is a no-teacher control; use it with distill_weight = 0')
         teacher_opts = {'use_amp': rest['use_amp']} if 'use_amp' in rest and own['teacher_arch'] == 'part' else {}
-        teacher = load_teacher(own['teacher_arch'], len(names), num_classes, own['teacher_ckpt'], **teacher_opts)
+        t_idx = feature_index(names, own['teacher_features'])
+        teacher = load_teacher(own['teacher_arch'], len(names) if t_idx is None else len(t_idx), num_classes,
+                               own['teacher_ckpt'], t_idx, **teacher_opts)
         model.attach_teacher(teacher)
         _logger.info('Teacher: arch=%s, %d tensors loaded strictly from %s'
                      % (own['teacher_arch'], len(teacher.state_dict()), own['teacher_ckpt']))
+        if t_idx is not None:
+            _logger.info('Teacher features: %s idx=%s' % (own['teacher_features'], t_idx))
 
     if own['seed'] is not None:
         # same RNG state after construction in every arm, whether or not a teacher was built
@@ -223,12 +234,16 @@ def kd_terms(logits, teacher_logits, label, temp):
 
 def get_loss(data_config, **kwargs):
     own, _ = _split_options(kwargs)
-    dw, temp = float(own['distill_weight']), float(own['temp'])
+    dw, temp, smooth = float(own['distill_weight']), float(own['temp']), float(own['label_smoothing'])
+    if dw > 0 and smooth > 0:
+        raise ValueError('label_smoothing is a no-teacher control; use it with distill_weight = 0')
     log_every, min_acc, check_steps = int(own['kd_log_every']), float(own['teacher_min_acc']), int(own['teacher_check_steps'])
     stats = {'n': 0, 'ce': 0.0, 'kd': 0.0, 'teacher_acc': 0.0, 'agree': 0.0, 'seen': 0}
 
     def kd_loss_fn(logits, label):
         model = _STATE.get('model')
+        if smooth > 0 and model is not None and model.training:
+            return F.cross_entropy(logits, label, label_smoothing=smooth)
         if dw == 0 or model is None or not model.training:
             return F.cross_entropy(logits, label)
         t = model.__dict__['_teacher_logits']

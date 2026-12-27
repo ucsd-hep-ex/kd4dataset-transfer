@@ -138,7 +138,7 @@ def test_top_metrics():
     assert 0.8 < out['auc'] < 1 and out['rej_30'] > out['rej_50'] > 1
     perfect = metrics.compute_top(labels, np.stack([1 - labels, labels], 1).astype(float))
     assert perfect['accuracy'] == 1 and perfect['auc'] == 1 and perfect['rej_50'] == float('inf')
-    tie = metrics.compute_top(np.array([1, 0]), np.array([[0.5, 0.5], [0.5, 0.5]]))
-    assert tie['accuracy'] == 0.5      # a tie is called top
+    tie = metrics.compute_top(np.array([1, 1, 0]), np.array([[0.5, 0.5]] * 3))
+    assert tie['accuracy'] == pytest.approx(2 / 3)      # a tie is called top
     # columns are (QCD, top): swapping them inverts the classifier
     assert metrics.compute_top(labels, np.stack([p_top, 1 - p_top], 1))['auc'] == pytest.approx(1 - out['auc'])

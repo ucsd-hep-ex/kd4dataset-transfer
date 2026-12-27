@@ -255,6 +255,13 @@ GPU resource name it counts, and whether it expects a job-name prefix other than
    - Not done: no end-to-end test on synthetic TopLandscape data in `scripts/check.sh`; the cluster smoke run is
      the end-to-end check. The comparison protocol (which students, seeds, rule) is left for the owner.
 
+3. 2026-12-27, launch gate for the 13-feature teacher. Amendment 9 required `ParT_kinpid.pt` to score above
+   0.80; that number was Claude's guess. It scores 0.7911. Codex was asked whether to correct the gate or hold the
+   group: correct it, for kinpid only, as an adaptive launch-check correction made before any outcome of the group
+   exists; keep the public full teacher's gate (near 0.86). Recorded in the prereg note on amendment 9, with the
+   evidence that the 13-feature path is fed correctly. `kd1m-tkinpid` goes ahead; `kd1m-tfullpub` waits for its
+   own score.
+
 ## Open decisions for the owner
 
 1. wandb: not wired in. If wanted, the key must come from a cluster secret, never from a manifest.

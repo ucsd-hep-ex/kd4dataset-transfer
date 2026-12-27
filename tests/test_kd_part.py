@@ -296,7 +296,7 @@ def test_kinpid_teacher_reads_its_features_by_name(kd, full, batch, tmp_path):
     same order; a checkpoint of the upstream network on those 13 names is the teacher_features='kinpid' teacher."""
     names = feature_names('JetClass_full.yaml')
     kinpid = [n for n in names if n not in ('part_d0', 'part_d0err', 'part_dz', 'part_dzerr')]
-    assert kd.FEATURE_SETS['kinpid'] == kinpid
+    assert kd.FEATURE_SETS['kinpid'] == kinpid == feature_names('JetClass_kinpid.yaml')    # the upstream file
     assert kd.feature_index(names, 'kinpid') == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 16]
     up = load_module('networks/example_ParticleTransformer.py', 'upstream_part_kinpid')
     torch.manual_seed(77)

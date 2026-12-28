@@ -203,7 +203,7 @@ def test_daily_report_sanity_gate_follows_the_recorded_copy(tmp_path, monkeypatc
     monkeypatch.setattr(dr.R, 'results', functools.partial(runs.results, root=str(tmp_path)))
     monkeypatch.setitem(runs.CHOSEN, 'sanity-ref-kin-s1', 'sanity-ref-kin-s1-gpu')
     g = {x[0]: x for x in dr.gates()}
-    assert g['sanity'][3] == 'pass' and '0.7360' in g['sanity'][2]
+    assert g['sanity'][3] == 'pass' and 'reference 73.60%' in g['sanity'][2] and '+0.10 points' in g['sanity'][2]
 
 
 def test_every_original_with_copies_has_a_recorded_choice_once_launched():

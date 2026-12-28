@@ -151,11 +151,11 @@ def gates():
     b = res.get(R.chosen('sanity-dw0-s1') or '', {}).get('metrics')
     if a and b:
         d = b['accuracy'] - a['accuracy']
-        out.append(('sanity', 'test accuracies differ by at most 0.005',
-                    'dw0 %.4f vs reference %.4f: difference %+.4f' % (b['accuracy'], a['accuracy'], d),
+        out.append(('sanity', 'test accuracies differ by at most 0.5 points',
+                    'dw0 %.2f%% vs reference %.2f%%: difference %+.2f points' % (100 * b['accuracy'], 100 * a['accuracy'], 100 * d),
                     'pass' if abs(d) <= 0.005 else 'fail'))
     else:
-        out.append(('sanity', 'test accuracies differ by at most 0.005',
+        out.append(('sanity', 'test accuracies differ by at most 0.5 points',
                     '%d of 2 runs finished' % (bool(a) + bool(b)), 'waiting'))
     rows = [x for x in R.results(R.select(['kd1m'])) if x['distill_weight']]
     diffs = [x['diff_accuracy'] for x in rows if 'diff_accuracy' in x]
@@ -163,10 +163,10 @@ def gates():
         mean = sum(diffs) / 5
         verdict = ('KD helps' if all(x > 0 for x in diffs) and mean >= 0.002 else
                    'KD hurts' if all(x < 0 for x in diffs) else 'no evidence')
-        out.append(('kd1m', 'all 5 paired differences positive and mean at least +0.002',
-                    'differences %s, mean %+.4f' % (' '.join('%+.4f' % x for x in diffs), mean), verdict))
+        out.append(('kd1m', 'all 5 paired differences positive and mean at least +0.2 points',
+                    'differences %s points, mean %+.2f' % (' '.join('%+.2f' % (100 * x) for x in diffs), 100 * mean), verdict))
     else:
-        out.append(('kd1m', 'all 5 paired differences positive and mean at least +0.002',
+        out.append(('kd1m', 'all 5 paired differences positive and mean at least +0.2 points',
                     '%d of 5 pairs finished' % len(diffs), 'waiting'))
     return out
 
@@ -191,7 +191,7 @@ def problems(rows, jobs, kerr, now):
         # test accuracy of the public teachers: kin 0.745, kinpid 0.791, full 0.86; the floor sits about 0.04 below
         floor = {'kin': 0.70, 'kinpid': 0.75}.get(R.option(row['run'], 'teacher_features'), 0.80)
         if lg.get('teacher_acc') is not None and lg['teacher_acc'] < floor:
-            p.append('%s: teacher_acc %.3f below %.2f' % (rid, lg['teacher_acc'], floor))
+            p.append('%s: teacher_acc %.1f%% below %.0f%%' % (rid, 100 * lg['teacher_acc'], 100 * floor))
     return p
 
 
@@ -266,8 +266,8 @@ def build(rows, jobs, kerr, now, hours, notes=''):
                    '<td class="n">%s</td><td class="n">%s</td><td class="n">%s</td><td class="n">%s</td><td class="n">%s</td></tr>' % (
                        E(r.id), E(r.group), row['state'], row['state'], E(where), prog,
                        '%.0f' % lg['speed'] if lg.get('speed') else '',
-                       '%.4f' % lg['best_val'] if lg.get('best_val') is not None else '',
-                       '%.4f / %.3f' % (m['accuracy'], m['auc']) if m else '',
+                       '%.2f%%' % (100 * lg['best_val']) if lg.get('best_val') is not None else '',
+                       '%.2f%% / %.3f' % (100 * m['accuracy'], m['auc']) if m else '',
                        '%.1f h' % eta if eta is not None else ''))
     g_html = ''.join('<tr><td><code>%s</code></td><td>%s</td><td>%s</td><td class="st v-%s">%s</td></tr>' % (
         E(g[0]), E(g[1]), E(g[2]), g[3].split()[-1], E(g[3])) for g in gs)

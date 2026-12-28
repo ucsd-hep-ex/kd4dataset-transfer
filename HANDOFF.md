@@ -248,6 +248,8 @@ GPU resource name it counts, and whether it expects a job-name prefix other than
      deployed code of each run, the kinpid checkpoint, the TopLandscape data and recipe. It read tests but did not
      run them.
    - GPU policy while away: A100s only, at most 7 pods, each run submitted once, pending pods wait, no copies.
+     Superseded by the owner on 2026-12-27: `kd1m-tfullpub` on generic GPUs, and A100s up to the namespace quota
+     (notes at the end of the prereg). Each run is still submitted once, with no copies.
 
 2. 2026-12-27, TopLandscape fine-tuning path (allowed by "What follows" and amendment 9; Codex agreed it may be
    built without the owner, the comparison itself may not be run).

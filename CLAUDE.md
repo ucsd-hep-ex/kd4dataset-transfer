@@ -34,8 +34,7 @@ Distillation for Dataset Transfer".
 - 2026-12-27, owner away about two days ("Proceed without me and record the decisions made. Discuss with codex
   before making decisions."). Decisions are logged in `HANDOFF.md`, "Decisions made while the owner was away".
   Prereg amendment 9 (teacher grid at 1M): `kd1m-tk1m` (5 runs) and `kd1m-tkinpid` seeds 1, 2 submitted on A100s
-  on 2026-12-27. Still to submit as A100 pods free up (never more than 7 running or pending, each run once, no
-  copies): the rest of `kd1m-tkinpid`, then `kd1m-tfullpub` seeds 1 to 5 (its gate passed: `ParT_full.pt` scores
+  on 2026-12-27. Plan at that time, now superseded (never more than 7 A100 pods, each run once, no copies): the rest of `kd1m-tkinpid`, then `kd1m-tfullpub` seeds 1 to 5 (its gate passed: `ParT_full.pt` scores
   86.046%), then `kd10m-tfullpub` seeds 1 to 3 (prereg amendment 10, owner's yes on 2026-12-27). Later the same day the owner
   asked for the attribution rerun with the public teacher and lifted the A100 cap to the namespace quota: all of
   these are now submitted (`kd1m-tfullpub` on generic GPUs, the rest on A100s). The order and the

@@ -23,8 +23,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kd4dataset_transfer import registry, runs as R  # noqa: E402,F401
 
 E = html.escape
-A100_CAP = 24              # owner, 2026-12-27: more A100s allowed, total under the cms-ml quota of 26 (shared with
-                           # other projects; submissions keep 2 free). Was 7 from 2026-12-24, 2 before that.
+A100_CAP = 24              # ceiling on THIS project's A100 pods only. It is not the real limit: the owner's rule
+                           # (2026-12-27) is the cms-ml quota of 26, shared with other projects, which this script
+                           # does not read. Check `kubectl get resourcequota` before submitting and keep 2 free.
+                           # Was 7 from 2026-12-24, 2 before that.
 PENDING_ALERT_H = 3        # a pod pending longer than this is reported by --check
 STALE_LOG_MIN = 30         # a running pod whose train.log has not changed for this long is reported
 LOG_TAIL_BYTES = 3_000_000  # a 10M-jet train.log is about 20 MB (1 MB per epoch) and takes a minute to download whole
@@ -178,7 +180,7 @@ def problems(rows, jobs, kerr, now):
         p.append('kubectl failed: %s' % kerr)
     a100 = sum(1 for j in jobs.values() if j.get('pod') and j['pod']['gpu'] == 'A100' and j['state'] in ('queued', 'running'))
     if a100 > A100_CAP:
-        p.append('%d A100 pods running or pending, cap is %d' % (a100, A100_CAP))
+        p.append('%d A100 pods of this project running or pending, ceiling is %d' % (a100, A100_CAP))
     for row in rows:
         rid, j, lg = row['run'].id, row['job'], row['log']
         if row['state'] == 'failed':
@@ -254,7 +256,7 @@ def build(rows, jobs, kerr, now, hours, notes=''):
         title = 'Nothing training right now'
     local = now.astimezone()
     kpis = [(count['running'], 'training'), (count['queued'], 'waiting for a GPU'), (count['done'], 'finished'),
-            (count['failed'], 'failed'), ('%d/%d' % (a100, A100_CAP), 'A100s in use')]
+            (count['failed'], 'failed'), ('%d' % a100, 'A100s requested by this project')]
     trs = []
     for row in sorted(rows, key=lambda x: (['failed', 'running', 'queued', 'done', 'replaced', 'stopped'].index(x['state']), x['run'].id)):
         r, lg, m, j = row['run'], row['log'], row['metrics'], row['job']

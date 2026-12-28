@@ -44,8 +44,9 @@ Distillation for Dataset Transfer".
 - 2026-12-28: `kd10m-tfullpub` (public `ParT_full.pt`, 10M jets, seeds 1 to 3): 3 of 3 positive, mean +0.219 pp,
   rule of amendment 10 met by 0.019 pp. Public teachers at 1M, gain over baseline (5 of 5 each): kin +2.42 pp,
   13-feature +1.27 pp, full +0.59 pp; fewer-feature teacher better by both two-sided rules (G -1.16 pp, H -1.84 pp).
-  The public and retired full teachers behave alike (+0.05 pp). `kd1m-tk1m` not complete yet; do not read it
-  before its 5 runs have metrics.
+  The public and retired full teachers behave alike (+0.05 pp). Teachers matched at 1M jets (`kd1m-tk1m` against
+  `kd1m-t1m`): kin teacher better at 5 of 5, E mean -0.24 pp. All groups of amendments 9 and 10 are complete; no
+  run is training. What comes next is the owner's decision.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 
 ## Layout

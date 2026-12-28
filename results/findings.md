@@ -437,3 +437,36 @@ strict load of 235 tensors and `teacher_acc` 86.1% to 86.2% at step 500.
 - Limits as before: one checkpoint per teacher type, 100M-jet teachers against a 1M-jet student, one untuned
   KD setting for all teachers, and GPU type differs between arms (`kd1m-tkinpid` on A100s, the others on
   3090/A10/4090 cards). `kd1m-tk1m` (quantity E, teachers matched in training data) is not complete.
+
+## 2026-12-28: teachers matched in training data at 1M jets (prereg amendment 9, quantity E)
+
+`kd1m-tk1m`: the `kd1m` KD command with a kinematics-only teacher trained on the student's own 1M jets (the
+baseline run `kd1m-dw0-t1-s1-a100`, 71.548% on the 5M test jets), 5 seeds on A100s, each submitted once. It is
+compared with `kd1m-t1m`, whose full-feature teacher `teacher1m-full-s1` (82.388%) was trained on the same 1M
+jets. Numbers from `results/kd1m_tk1m.json` and `results/kd1m_t1m.json`. Each run logged a strict load of 235
+tensors, `Teacher features: kin idx=[0, 1, 2, 3, 4, 15, 16]` and `teacher_acc` 73.6% on training batches at step
+500 (the teacher was trained on these jets, so this is above its test accuracy).
+
+| Seed | Baseline | KD, 1M kin teacher | Gain | KD, 1M full teacher | Gain | E = full minus kin |
+|---|---|---|---|---|---|---|
+| 1 | 71.548% | 71.899% | +0.351 pp | 71.820% | +0.272 pp | -0.079 pp |
+| 2 | 71.456% | 71.973% | +0.517 pp | 71.660% | +0.203 pp | -0.313 pp |
+| 3 | 71.426% | 72.044% | +0.618 pp | 71.740% | +0.314 pp | -0.304 pp |
+| 4 | 71.519% | 71.990% | +0.471 pp | 71.814% | +0.296 pp | -0.175 pp |
+| 5 | 71.455% | 72.050% | +0.595 pp | 71.727% | +0.273 pp | -0.323 pp |
+
+- Rule for E (two-sided, amendment 9): all 5 negative, mean -0.239 pp, beyond -0.2 pp.
+  **The teacher with fewer features is the better teacher** also when both teachers saw only the student's 1M
+  jets. The margin over the threshold is 0.039 pp.
+- Sensitivity, seeds 2 to 5 (at seed 1 the teacher is the student's own baseline run): all 4 negative, mean
+  -0.279 pp. Same verdict.
+- KD from the 1M kin teacher against the baseline: 5 of 5 positive, mean +0.510 pp. This teacher is a model of
+  the student's own architecture, inputs and data, 10.8 pp less accurate than the 1M full-feature teacher, and
+  it still gives the larger gain (+0.510 pp against +0.272 pp).
+- Read with the public-teacher results: at matched teacher data (E) and with public 100M-jet teachers (G, H),
+  the extra input features of the teacher lower the student's gain under this recipe. The size depends on the
+  teacher's data: -0.24 pp at 1M, -1.84 pp at 100M.
+- Limits: one teacher checkpoint per type; the kin teacher is seed 1 of the baseline, the full teacher a
+  separate seed-1 run; one untuned KD setting; `kd1m-t1m` ran on 3090/A10/4090 cards and `kd1m-tk1m` on A100s.
+
+Correction to progress notes given in chat on 2026-12-28: the 1M runs train for 30 epochs, not 50.

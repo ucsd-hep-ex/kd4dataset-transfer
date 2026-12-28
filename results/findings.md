@@ -407,3 +407,33 @@ seeds 2 to 5 at step 500).
 - Limits: one checkpoint per teacher type, all three public teachers trained on 100M jets while the student
   has 1M, one KD setting (`dw=0.9, T=1`) chosen without tuning per teacher. A more accurate teacher might do
   better at another weight or temperature; that is not tested.
+
+## 2026-12-28: attribution at 1M jets with public teachers only (prereg amendment 9 and its notes)
+
+`kd1m-tfullpub`: the `kd1m` KD command with the public `ParT_full.pt` (86.046% on the 5M test jets) as teacher,
+5 seeds on 3090/A10/4090 cards, each submitted once. This replaces the retired-teacher arm of the 2026-12-27
+attribution. Numbers from `results/kd1m_tfullpub.json` and `results/attribution1m.json`. Each run logged a
+strict load of 235 tensors and `teacher_acc` 86.1% to 86.2% at step 500.
+
+| Seed | Baseline | Label smoothing | KD, public full | KD, public kin | Gain over baseline | H = full minus kin | S' = full minus label smoothing |
+|---|---|---|---|---|---|---|---|
+| 1 | 71.548% | 71.615% | 72.141% | 73.899% | +0.593 pp | -1.757 pp | +0.526 pp |
+| 2 | 71.456% | 71.570% | 71.940% | 73.910% | +0.484 pp | -1.970 pp | +0.370 pp |
+| 3 | 71.426% | 71.474% | 72.104% | 73.896% | +0.678 pp | -1.791 pp | +0.630 pp |
+| 4 | 71.519% | 71.415% | 72.065% | 73.894% | +0.546 pp | -1.829 pp | +0.650 pp |
+| 5 | 71.455% | 71.528% | 72.085% | 73.918% | +0.630 pp | -1.834 pp | +0.557 pp |
+
+- Gain over the baseline (main-text `kd1m` rule): 5 of 5 positive, mean +0.586 pp. Met: KD from the public
+  full-feature teacher helps at 1M. AUC differences +0.00107 to +0.00194.
+- H (two-sided rule of amendment 9): all 5 negative, mean -1.836 pp. **The kinematics-only teacher is the better
+  teacher**, now with both teachers public. This replaces F (-1.883 pp with the retired full teacher).
+- S' (amendment 8's rule for S): 5 of 5 positive, mean +0.547 pp. Met: the gain is more than label smoothing
+  at 0.1.
+- Descriptive, public against retired full teacher at the same seeds: +0.065, +0.011, +0.049, +0.133, -0.025 pp,
+  mean +0.046 pp (4 of 5 positive). The two full-feature teachers behave alike; the earlier conclusions do
+  not depend on which one was used.
+- Public teachers at 1M, gain over the baseline: kin (7 features) +2.423 pp, 13 features +1.268 pp, full (17
+  features) +0.586 pp. The order is the reverse of the teachers' own accuracy (74.5%, 79.1%, 86.0%).
+- Limits as before: one checkpoint per teacher type, 100M-jet teachers against a 1M-jet student, one untuned
+  KD setting for all teachers, and GPU type differs between arms (`kd1m-tkinpid` on A100s, the others on
+  3090/A10/4090 cards). `kd1m-tk1m` (quantity E, teachers matched in training data) is not complete.

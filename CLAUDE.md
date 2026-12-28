@@ -42,8 +42,10 @@ Distillation for Dataset Transfer".
   while the owner is away. TopLandscape fine-tuning path built; only `smoke-top-ft-kin-s1` is launched, and the
   transfer comparison is the owner's to design.
 - 2026-12-28: `kd10m-tfullpub` (public `ParT_full.pt`, 10M jets, seeds 1 to 3): 3 of 3 positive, mean +0.219 pp,
-  rule of amendment 10 met by 0.019 pp. `kd1m-tkinpid`, `kd1m-tk1m` and `kd1m-tfullpub` not complete yet; do not
-  read a group before its 5 runs have metrics.
+  rule of amendment 10 met by 0.019 pp. Public teachers at 1M, gain over baseline (5 of 5 each): kin +2.42 pp,
+  13-feature +1.27 pp, full +0.59 pp; fewer-feature teacher better by both two-sided rules (G -1.16 pp, H -1.84 pp).
+  The public and retired full teachers behave alike (+0.05 pp). `kd1m-tk1m` not complete yet; do not read it
+  before its 5 runs have metrics.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 
 ## Layout

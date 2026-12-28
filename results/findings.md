@@ -380,3 +380,30 @@ Numbers from `results/kd10m_tfullpub.json` (5M test jets). Each run logged `235 
 - Limits: three seeds, one setting chosen with the retired teacher, a resource gate and not a claim for a
   paper (5 fresh seeds needed). The gain is 0.2 pp where the 1M kinematics-only teacher gave 2.4 pp, so whether
   the full-feature teacher is the right teacher at all is the open question, not this gate.
+
+## 2026-12-28: KD at 1M jets from the public 13-feature teacher (prereg amendment 9, quantity G)
+
+`kd1m-tkinpid`: the `kd1m` KD command with `ParT_kinpid.pt` (kinematics plus particle ID, 79.110% on the 5M test
+jets) as teacher, 5 seeds on A100s, each submitted once. Numbers from `results/kd1m_tkinpid.json` and
+`results/attribution1m.json`. Each run logged a strict load, `Teacher features: kinpid
+idx=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 16]` and `teacher_acc` 79.2% to 79.3% (seed 1 checked at launch,
+seeds 2 to 5 at step 500).
+
+| Seed | Baseline | KD, 13-feature teacher | Gain over baseline | KD, kin teacher | G = 13-feature minus kin |
+|---|---|---|---|---|---|
+| 1 | 71.548% | 72.737% | +1.189 pp | 73.899% | -1.161 pp |
+| 2 | 71.456% | 72.680% | +1.223 pp | 73.910% | -1.231 pp |
+| 3 | 71.426% | 72.775% | +1.349 pp | 73.896% | -1.120 pp |
+| 4 | 71.519% | 72.730% | +1.211 pp | 73.894% | -1.165 pp |
+| 5 | 71.455% | 72.821% | +1.367 pp | 73.918% | -1.097 pp |
+
+- Rule for G (two-sided, amendment 9): all 5 negative, mean -1.155 pp, beyond -0.2 pp.
+  **The teacher with fewer features is the better teacher** (public kin against public 13-feature).
+- Gain over the baseline: 5 of 5 positive, mean +1.268 pp. AUC 0.96020 to 0.96039, against 0.95715 for the
+  baseline mean and 0.96391 to 0.96398 with the kin teacher.
+- Descriptive, across teachers at 1M: the student's gain falls as the teacher sees more that the student
+  cannot: kin (7 features, 74.5% teacher) +2.42 pp, 13 features (79.1%) +1.27 pp, full (17 features, 86.0%,
+  retired project teacher) +0.54 pp. The public full-feature point is `kd1m-tfullpub`, not complete yet.
+- Limits: one checkpoint per teacher type, all three public teachers trained on 100M jets while the student
+  has 1M, one KD setting (`dw=0.9, T=1`) chosen without tuning per teacher. A more accurate teacher might do
+  better at another weight or temperature; that is not tested.

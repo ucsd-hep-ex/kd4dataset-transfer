@@ -41,6 +41,9 @@ Distillation for Dataset Transfer".
   cap are in `/tmp/claude-1000/s/656786337853/scratchpad/topup.py`, run at each hourly check. Do not use AskUserQuestion
   while the owner is away. TopLandscape fine-tuning path built; only `smoke-top-ft-kin-s1` is launched, and the
   transfer comparison is the owner's to design.
+- 2026-12-28: `kd10m-tfullpub` (public `ParT_full.pt`, 10M jets, seeds 1 to 3): 3 of 3 positive, mean +0.219 pp,
+  rule of amendment 10 met by 0.019 pp. `kd1m-tkinpid`, `kd1m-tk1m` and `kd1m-tfullpub` not complete yet; do not
+  read a group before its 5 runs have metrics.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 
 ## Layout

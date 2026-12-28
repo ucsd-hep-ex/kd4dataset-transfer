@@ -355,3 +355,28 @@ teacher" mean the retired project teacher (the 1M-jet teacher `teacher1m-full-s1
 scores about 0.015 pp below the public `ParT_full.pt` on the 5M test jets, and its directory name gives the upstream
 recipe (ranger, lr 0.001, batch 512); its training log was not read. Whether KD from the two behaves alike is
 what `kd1m-tfullpub` will show.
+
+## 2026-12-28: KD at 10M jets with the public full-feature teacher (prereg amendment 10)
+
+`kd10m-tfullpub`: `dw=0.9, T=1`, 10M jets, teacher `ParT_full.pt`, seeds 1 to 3 on A100s, each submitted once.
+Numbers from `results/kd10m_tfullpub.json` (5M test jets). Each run logged `235 tensors loaded strictly` and
+`teacher_acc` 86.0% to 86.2% in its first 1,500 steps.
+
+| Seed | Baseline | KD, public full teacher | Difference | AUC difference | KD, retired teacher (earlier) |
+|---|---|---|---|---|---|
+| 1 | 73.662% | 73.863% | +0.201 pp | +0.00060 | 73.815% (+0.153 pp) |
+| 2 | 73.595% | 73.826% | +0.231 pp | +0.00068 | 73.811% (+0.216 pp) |
+| 3 | 73.619% | 73.844% | +0.225 pp | +0.00060 | 73.791% (+0.172 pp) |
+
+- Rule (all 3 differences positive and mean at least +0.2 pp): 3 of 3 positive, mean +0.219 pp. Met:
+  **KD from the public full-feature teacher helps at 10M**, by the resource gate of amendment 10.
+- The margin over the threshold is 0.019 pp, and seed 1 alone is +0.201 pp. The retired teacher missed the
+  same threshold by 0.006 pp on two seeds. The two outcomes differ in verdict, not in size: about +0.2 pp
+  either way.
+- Seeds 2 and 3 only (seed 1 is not an independent confirmation, see amendment 10): +0.231 pp and +0.225 pp,
+  mean +0.228 pp.
+- Descriptive: the public teacher gives a higher student than the retired one at all 3 seeds (+0.048 pp,
+  +0.015 pp, +0.053 pp). One training run per cell, so this is not a tested difference.
+- Limits: three seeds, one setting chosen with the retired teacher, a resource gate and not a claim for a
+  paper (5 fresh seeds needed). The gain is 0.2 pp where the 1M kinematics-only teacher gave 2.4 pp, so whether
+  the full-feature teacher is the right teacher at all is the open question, not this gate.

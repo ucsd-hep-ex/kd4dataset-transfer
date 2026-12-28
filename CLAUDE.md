@@ -35,8 +35,9 @@ Distillation for Dataset Transfer".
   before making decisions."). Decisions are logged in `HANDOFF.md`, "Decisions made while the owner was away".
   Prereg amendment 9 (teacher grid at 1M): `kd1m-tk1m` (5 runs) and `kd1m-tkinpid` seeds 1, 2 submitted on A100s
   on 2026-12-27. Still to submit as A100 pods free up (never more than 7 running or pending, each run once, no
-  copies): `kd1m-tkinpid` seeds 3 to 5, then `kd1m-tfullpub` seeds 1 to 5, the latter only if `ParT_full.pt` scores
-  85% to 87% in `/kd4dt-vol/zz-kd4dt/eval/public-test5m/ParT_full/metrics.json`. Do not use AskUserQuestion
+  copies): the rest of `kd1m-tkinpid`, then `kd1m-tfullpub` seeds 1 to 5 (its gate passed: `ParT_full.pt` scores
+  86.046%), then `kd10m-tfullpub` seeds 1 to 3 (prereg amendment 10, owner's yes on 2026-12-27). The order and the
+  cap are in `/tmp/claude-1000/s/656786337853/scratchpad/topup.py`, run at each hourly check. Do not use AskUserQuestion
   while the owner is away. TopLandscape fine-tuning path built; only `smoke-top-ft-kin-s1` is launched, and the
   transfer comparison is the owner's to design.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).

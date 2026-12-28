@@ -333,3 +333,17 @@ def test_no_new_run_uses_the_retired_project_teacher():
             assert ckpt is None or ckpt.startswith(public) or ckpt in own_1m, (r.id, ckpt)
         assert runs.NRP.teacher_ckpt not in ' '.join(runs.weaver_command(r, runs.NRP)) or r.id in legacy
     assert registry.KIN_CKPT.startswith(public) and not runs.NRP.teacher_ckpt.startswith(public)
+
+
+def test_kd10m_with_the_public_teacher_differs_from_kd10m_confirm_only_in_the_teacher():
+    base = {1: 'sanity-dw0-s1', 2: 'base10m-dw0-s2', 3: 'base10m-dw0-s3'}
+    ref_id = {1: 'kd10m-dw0.9-t1-s1', 2: 'kd10m-dw0.9-t1-s2', 3: 'kd10m-dw0.9-t1-s3'}
+    ckpt = registry.MODELS + '/ParT_full.pt'
+    for s in (1, 2, 3):
+        r = runs.RUNS['kd10m-tfullpub-dw0.9-t1-s%d' % s]
+        assert runs.baseline_of(r).id == base[s] and not r.needs_teacher
+        cmd, ref = runs.weaver_command(r, runs.NRP), runs.weaver_command(runs.RUNS[ref_id[s]], runs.NRP)
+        assert cmd[cmd.index('teacher_ckpt') + 1] == "'%s'" % ckpt and cmd.count('teacher_ckpt') == 1
+        drop = ('--network-option', 'teacher_ckpt', 'teacher_features', "'full'", "'%s'" % ckpt, "'%s'" % runs.NRP.teacher_ckpt)
+        cut = lambda c, i: [x.replace(i, 'ID') for x in c if x not in drop]  # noqa: E731
+        assert cut(cmd, r.id) == cut(ref, ref_id[s])

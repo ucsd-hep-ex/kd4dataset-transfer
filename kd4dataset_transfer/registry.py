@@ -134,6 +134,14 @@ for _g, (_ckpt, _feat, _note) in TEACHER_GRID.items():
                      options=(('distill_weight', 0.9), ('temp', 1), ('seed', _s), ('teacher_ckpt', _ckpt),
                               ('teacher_features', _feat))))
 
+# --- kd10m-tfullpub (prereg amendment 10, owner 2026-12-27): the kd10m comparison with the public full teacher ---
+# same setting as kd10m-confirm (dw=0.9, T=1), seeds 1 to 3, paired with sanity-dw0-s1, base10m-dw0-s2 and -s3
+for _s in (1, 2, 3):
+    register(Run('kd10m-tfullpub-dw0.9-t1-s%d' % _s, 'kd10m-tfullpub', 'KD, 10M jets, public ParT_full.pt as teacher',
+                 train_glob=TRAIN_10M, test_glob=TEST_5M,
+                 options=(('distill_weight', 0.9), ('temp', 1), ('seed', _s), ('teacher_ckpt', MODELS + '/ParT_full.pt'),
+                          ('teacher_features', 'full'))))
+
 # --- TopLandscape fine-tuning path (prereg amendment 9: path and smoke test only, no comparison yet) ------------
 # the ParT-FineTune recipe of upstream train_TopLandscape.sh; the pretrained backbone is loaded strictly by
 # networks/finetune_part.py instead of weaver's --load-model-weights

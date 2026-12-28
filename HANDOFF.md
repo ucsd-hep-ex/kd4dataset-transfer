@@ -221,7 +221,8 @@ GPU resource name it counts, and whether it expects a job-name prefix other than
   arm from now on is the public `ParT_full.pt` (`kd1m-tfullpub`; at 10M `kd10m-tfullpub`, owner's yes the same day).
   Claude's reading, put to the owner and not explicitly confirmed: teachers trained on the student's own 1M jets
   (`teacher1m-full-s1`, the `kd1m-tk1m` teacher) have no public counterpart and stay.
-  Steps 2 to 5 below describe launches made with the retired teacher; they are history, not instructions.
+  The sections "Step 2: smoke run", "Step 4: kd1m" and "Step 5: kd10m and base10m" above describe launches made
+  with the retired teacher; they are history, not instructions.
 
 ## Decisions made while the owner was away (from 2026-12-27; owner: "Proceed without me and record the decisions made. Discuss with codex before making decisions.")
 

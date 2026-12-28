@@ -316,10 +316,21 @@ def test_teacher_grid_runs_differ_from_the_kd1m_kd_run_only_in_the_teacher():
         runs.NRP.out_root, runs.chosen('kd1m-dw0-t1-s1'))
 
 
+CKPT_KEYS = ('teacher_ckpt', 'pretrained', '--load-model-weights')
+
+
+def _checkpoints(cmd):
+    """Every checkpoint a rendered command names: the value after each checkpoint-bearing key, whatever its suffix,
+    plus anything that looks like a weights file. Also returns how often `teacher_ckpt` is given."""
+    after = [cmd[i + 1].strip("'\"") for i, a in enumerate(cmd[:-1]) if a in CKPT_KEYS]
+    loose = [a.strip("'\"") for a in cmd if a.endswith(('.pt', ".pt'", '.pth', '.ckpt'))]
+    return set(after) | set(loose), cmd.count('teacher_ckpt')
+
+
 def test_no_new_run_uses_the_retired_project_teacher():
     """Owner, 2026-12-27: public checkpoints only. The runs below were registered with the project's 2025 teacher
-    before that (some copies were never started); nothing may be added to them. A project-trained teacher is allowed only where no public one
-    exists (one trained on the student's own 1M jets)."""
+    before that (some copies were never started); nothing may be added to them. A project-trained teacher is
+    allowed only where no public one exists (one trained on the student's own 1M jets)."""
     legacy = ({'kd10m-dw%s-t%d-s1' % (dw, t) for dw in ('0.5', '0.9') for t in (1, 2, 4)}
               | {'kd10m-dw%s-t%d-s1-l40' % (dw, t) for dw, t in (('0.5', 1), ('0.5', 2), ('0.5', 4), ('0.9', 1), ('0.9', 2))}
               | {'kd10m-dw0.9-t1-s2', 'kd10m-dw0.9-t1-s3', 'kd1m-dw0.9-t1-s5-a100', 'smoke-kd-s1', 'smoke-kd-s1-a100',
@@ -330,16 +341,24 @@ def test_no_new_run_uses_the_retired_project_teacher():
     assert registry.KIN_CKPT in public and runs.NRP.teacher_ckpt not in public | own_1m
     for r in runs.RUNS.values():
         # every checkpoint the rendered command names, wherever it comes from (options, the site, `extra`)
-        named = {a.strip("'\"") for a in runs.weaver_command(r, runs.NRP) if '.pt' in a}
+        named, n_teacher = _checkpoints(runs.weaver_command(r, runs.NRP))
         allowed = public | own_1m | ({runs.NRP.teacher_ckpt} if r.id in legacy else set())
-        assert named <= allowed, (r.id, named - allowed)
+        assert named <= allowed and n_teacher <= 1, (r.id, named - allowed, n_teacher)
         assert (runs.NRP.teacher_ckpt in named) == (r.id in legacy)
-    # the guard itself: a private file under the public directory, or one passed through `extra`, is caught
-    for bad in (dataclasses.replace(runs.RUNS['kd1m-tkin-dw0.9-t1-s1'], id='x',
-                                    options=(('distill_weight', 0.9), ('teacher_ckpt', registry.MODELS + '/private.pt'))),
-                dataclasses.replace(runs.RUNS['kd1m-dw0-t1-s3'], id='y', extra=('--load-model-weights', '/somewhere/else.pt'))):
-        named = {a.strip("'\"") for a in runs.weaver_command(bad, runs.NRP) if '.pt' in a}
-        assert not named <= public | own_1m
+        assert bool(named) == bool(runs.option(r, 'distill_weight') or r.dataset == 'top'), (r.id, named)
+    # the guard itself: each of these would be a new run with a non-public checkpoint
+    kd, base = runs.RUNS['kd1m-tkin-dw0.9-t1-s1'], runs.RUNS['kd1m-dw0-t1-s3']
+    with_teacher = lambda path: (('distill_weight', 0.9), ('teacher_ckpt', path))  # noqa: E731
+    for bad in (dataclasses.replace(kd, id='x', options=with_teacher(registry.MODELS + '/private.pt')),
+                dataclasses.replace(kd, id='x', options=with_teacher(registry.MODELS + '/../private.pt')),
+                dataclasses.replace(kd, id='x', options=with_teacher('/private/teacher.ckpt')),
+                dataclasses.replace(kd, id='x', options=with_teacher('/private/teacher')),
+                dataclasses.replace(base, id='y', extra=('--load-model-weights', '/somewhere/else.pt')),
+                dataclasses.replace(base, id='y', extra=('--load-model-weights', '/somewhere/else')),
+                dataclasses.replace(kd, id='x', extra=('--network-option', 'teacher_ckpt', "'/private/teacher'")),
+                dataclasses.replace(kd, id='x', extra=('--network-option', 'teacher_ckpt', "'%s'" % registry.KIN_CKPT))):
+        named, n_teacher = _checkpoints(runs.weaver_command(bad, runs.NRP))
+        assert not named <= public | own_1m or n_teacher > 1, bad
 
 
 def test_kd10m_with_the_public_teacher_differs_from_kd10m_confirm_only_in_the_teacher():

@@ -344,13 +344,14 @@ What this does and does not show:
 
 | Result | Teacher | Public file |
 |---|---|---|
-| `kd1m` (+0.540 pp), `kd10m` screen, `kd10m-confirm` (+0.194 pp), smoke runs | project full-feature ParT of 2025-02-17, 86.031% | no, retired |
+| `kd1m` (+0.540 pp), `kd10m` screen, `kd10m-confirm` (+0.194 pp), the three KD smoke runs | project full-feature ParT of 2025-02-17, 86.031% | no, retired |
 | `kd1m-t1m` (+0.272 pp) | `teacher1m-full-s1`, trained here on the student's 1M jets, 82.388% | no public counterpart |
 | `kd1m-tkin` (+2.423 pp) | `ParT_kin.pt`, 74.547% | yes |
 | `kd1m-tkinpid`, `kd1m-tfullpub` (amendment 9, not finished) | `ParT_kinpid.pt` 79.110%, `ParT_full.pt` 86.046% | yes |
 | `kd1m-tk1m` (amendment 9, not finished) | the 1M-jet kin baseline `kd1m-dw0-t1-s1-a100` | no public counterpart |
 
-Every statement above about "the full-feature teacher" before this section means the retired project teacher. It
-scores within 0.015 pp of the public `ParT_full.pt` on the 5M test jets, and its directory name gives the upstream
+In the sections on `kd1m`, `kd10m` and the attribution runs above, "the full-feature teacher" and "the 100M-jet
+teacher" mean the retired project teacher (the 1M-jet teacher `teacher1m-full-s1` is always named). It
+scores about 0.015 pp below the public `ParT_full.pt` on the 5M test jets, and its directory name gives the upstream
 recipe (ranger, lr 0.001, batch 512); its training log was not read. Whether KD from the two behaves alike is
 what `kd1m-tfullpub` will show.

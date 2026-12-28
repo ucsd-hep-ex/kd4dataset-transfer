@@ -317,22 +317,29 @@ def test_teacher_grid_runs_differ_from_the_kd1m_kd_run_only_in_the_teacher():
 
 
 def test_no_new_run_uses_the_retired_project_teacher():
-    """Owner, 2026-12-27: public checkpoints only. The runs below were launched with the project's 2025 teacher
-    before that; nothing may be added to them. A project-trained teacher is allowed only where no public one
+    """Owner, 2026-12-27: public checkpoints only. The runs below were registered with the project's 2025 teacher
+    before that (some copies were never started); nothing may be added to them. A project-trained teacher is allowed only where no public one
     exists (one trained on the student's own 1M jets)."""
     legacy = ({'kd10m-dw%s-t%d-s1' % (dw, t) for dw in ('0.5', '0.9') for t in (1, 2, 4)}
               | {'kd10m-dw%s-t%d-s1-l40' % (dw, t) for dw, t in (('0.5', 1), ('0.5', 2), ('0.5', 4), ('0.9', 1), ('0.9', 2))}
               | {'kd10m-dw0.9-t1-s2', 'kd10m-dw0.9-t1-s3', 'kd1m-dw0.9-t1-s5-a100', 'smoke-kd-s1', 'smoke-kd-s1-a100',
                  'smoke-split-kd-s1-a100'} | {'kd1m-dw0.9-t1-s%d' % s for s in (1, 2, 3, 4, 5)})
     assert {r.id for r in runs.RUNS.values() if r.needs_teacher} == legacy
-    public = registry.MODELS + '/'
+    public = {registry.MODELS + '/' + f for f in ('ParT_full.pt', 'ParT_kinpid.pt', 'ParT_kin.pt')}
     own_1m = {registry.T1M_CKPT, registry.TEACHER_GRID['kd1m-tk1m'][0]}
+    assert registry.KIN_CKPT in public and runs.NRP.teacher_ckpt not in public | own_1m
     for r in runs.RUNS.values():
-        for key in ('teacher_ckpt', 'pretrained'):
-            ckpt = runs.option(r, key)
-            assert ckpt is None or ckpt.startswith(public) or ckpt in own_1m, (r.id, ckpt)
-        assert runs.NRP.teacher_ckpt not in ' '.join(runs.weaver_command(r, runs.NRP)) or r.id in legacy
-    assert registry.KIN_CKPT.startswith(public) and not runs.NRP.teacher_ckpt.startswith(public)
+        # every checkpoint the rendered command names, wherever it comes from (options, the site, `extra`)
+        named = {a.strip("'\"") for a in runs.weaver_command(r, runs.NRP) if '.pt' in a}
+        allowed = public | own_1m | ({runs.NRP.teacher_ckpt} if r.id in legacy else set())
+        assert named <= allowed, (r.id, named - allowed)
+        assert (runs.NRP.teacher_ckpt in named) == (r.id in legacy)
+    # the guard itself: a private file under the public directory, or one passed through `extra`, is caught
+    for bad in (dataclasses.replace(runs.RUNS['kd1m-tkin-dw0.9-t1-s1'], id='x',
+                                    options=(('distill_weight', 0.9), ('teacher_ckpt', registry.MODELS + '/private.pt'))),
+                dataclasses.replace(runs.RUNS['kd1m-dw0-t1-s3'], id='y', extra=('--load-model-weights', '/somewhere/else.pt'))):
+        named = {a.strip("'\"") for a in runs.weaver_command(bad, runs.NRP) if '.pt' in a}
+        assert not named <= public | own_1m
 
 
 def test_kd10m_with_the_public_teacher_differs_from_kd10m_confirm_only_in_the_teacher():

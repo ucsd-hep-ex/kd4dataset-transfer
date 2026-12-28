@@ -8,35 +8,35 @@ Distillation for Dataset Transfer".
 ## State (update this section when it changes)
 
 - 2026-12-23: kit rebuilt from scratch on upstream weaver; `scripts/check.sh` passes under `uv` on CPU.
-- The 2025 KD results (student stuck at 0.70 for every temperature and weight) are explained and must not be
+- The 2025 KD results (student stuck at 70% for every temperature and weight) are explained and must not be
   cited as evidence about KD. See "What went wrong in 2025".
-- CPU pilot (PFN student, real jets): KD beats the paired baseline at 10,000 training jets, +0.0077 accuracy,
-  5 of 5 seeds; at 100,000 jets the difference (+0.0011, 3 seeds) is within noise. Not a result for a paper.
-- 2026-12-24: `smoke-kd-s1-a100` passed on an A100 (teacher loaded strictly, teacher_acc 0.87, KD loss
+- CPU pilot (PFN student, real jets): KD beats the paired baseline at 10,000 training jets, +0.77 pp accuracy,
+  5 of 5 seeds; at 100,000 jets the difference (+0.11 pp, 3 seeds) is within noise. Not a result for a paper.
+- 2026-12-24: `smoke-kd-s1-a100` passed on an A100 (teacher loaded strictly, teacher_acc 87%, KD loss
   positive and falling, no nan, metrics.json written; 5,215 training jets/s). Image switched to
   `pytorch/pytorch:2.16.0-cuda13.2-cudnn9-runtime`. `kd1m` now trains on split files (prereg amendment 1).
-- 2026-12-24: `sanity` gate passed (reference 0.73629, `dw=0` path 0.73662 test accuracy on 5M jets).
+- 2026-12-24: `sanity` gate passed (reference 73.629%, `dw=0` path 73.662% test accuracy on 5M jets).
   `kd1m` (10 runs) queued on 3090/A10/4090 cards since 2026-12-24 04:20Z; evicted jobs are resubmitted unchanged.
 - 2026-12-25: `kd1m` meets the preregistered rule: KD (`dw=0.9, T=1`) beats the paired baseline at all 5 seeds,
-  mean +0.0054 test accuracy (0.7202 vs 0.7148). Next step by the plan: `kd10m` with `base10m`.
+  mean +0.54 pp test accuracy (72.02% vs 71.48%). Next step by the plan: `kd10m` with `base10m`.
   `HANDOFF.md` has the commands;
   `results/prereg/2026-12-23-gpu-plan.md` has the gates.
 - 2026-12-26: `kd10m` screen picked `dw=0.9, T=1` (prereg amendment 7). Confirmation at seeds 2 and 3: both
-  positive, mean +0.00194, just under the +0.002 rule, so "not established at 10M" (3 of 3 seeds positive,
-  about +0.002). Control `kd1m-t1m` (teacher trained on the student's 1M jets): +0.0027, about half of the
+  positive, mean +0.194 pp, just under the +0.2 pp rule, so "not established at 10M" (3 of 3 seeds positive,
+  about +0.2 pp). Control `kd1m-t1m` (teacher trained on the student's 1M jets): +0.27 pp, about half of the
   `kd1m` gain. Open confounders (baseline overfitting, attribution to the extra features) are in
   `results/findings.md`. Whether to go on to 100M jets is the owner's decision.
 - 2026-12-27: owner chose attribution at 1M before any more scaling (prereg amendment 8): `kd1m-tkin` (KD from
   the public `ParT_kin.pt`) and `ls1m` (label smoothing 0.1, no teacher), 5 seeds each, on 3090/A10/4090 cards.
-  Result (`results/attribution1m.json`): kin-teacher KD 0.7390 (+0.0242 over baseline, 5 of 5), full-teacher KD
-  0.7202 (+0.0054), label smoothing +0.0004. The extra features are not shown to add anything; the
+  Result (`results/attribution1m.json`): kin-teacher KD 73.90% (+2.42 pp over baseline, 5 of 5), full-teacher KD
+  72.02% (+0.54 pp), label smoothing +0.04 pp. The extra features are not shown to add anything; the
   kinematics-only teacher is the better teacher at every seed. Next step is the owner's decision.
 - 2026-12-27, owner away about two days ("Proceed without me and record the decisions made. Discuss with codex
   before making decisions."). Decisions are logged in `HANDOFF.md`, "Decisions made while the owner was away".
   Prereg amendment 9 (teacher grid at 1M): `kd1m-tk1m` (5 runs) and `kd1m-tkinpid` seeds 1, 2 submitted on A100s
   on 2026-12-27. Still to submit as A100 pods free up (never more than 7 running or pending, each run once, no
   copies): `kd1m-tkinpid` seeds 3 to 5, then `kd1m-tfullpub` seeds 1 to 5, the latter only if `ParT_full.pt` scores
-  0.85 to 0.87 in `/kd4dt-vol/zz-kd4dt/eval/public-test5m/ParT_full/metrics.json`. Do not use AskUserQuestion
+  85% to 87% in `/kd4dt-vol/zz-kd4dt/eval/public-test5m/ParT_full/metrics.json`. Do not use AskUserQuestion
   while the owner is away. TopLandscape fine-tuning path built; only `smoke-top-ft-kin-s1` is launched, and the
   transfer comparison is the owner's to design.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
@@ -81,9 +81,9 @@ uv run python tests/update_snapshot.py                        # after adding run
 - Numbers come from `metrics.json` (rescored from `pred.root`, collected with the `results` command) or
   from a named log line, never from memory. A KD run is compared with `runs.baseline_of(run)` only.
 - Every option of `kd_part.py` has a test. Add the test with the option.
-- A KD run must log `Teacher: ... tensors loaded strictly` and `KD step ...: teacher_acc=` near 0.86
-  (near 0.745 with the kinematics-only teacher, `teacher_features=kin`).
-  The run aborts by itself if teacher accuracy is below 0.5 after 200 steps; do not lower that guard on
+- A KD run must log `Teacher: ... tensors loaded strictly` and `KD step ...: teacher_acc=` near 86%
+  (near 74.5% with the kinematics-only teacher, `teacher_features=kin`).
+  The run aborts by itself if teacher accuracy is below 50% after 200 steps; do not lower that guard on
   real data.
 - Kubernetes objects are named `zz-kd4dt-*`. Logs and outputs go to the volume, because finished jobs
   disappear after a day.
@@ -106,7 +106,7 @@ uv run python tests/update_snapshot.py                        # after adding run
   per class starves workers of classes. `kd1m` uses `/kd4dt-vol/zz-kd4dt/data/train_1M_split12/` (the 10
   `*_000.root` files cut in 12 pieces each by `scripts/split_root.py`; `Run.train_dir`, `Site.derived_dir`).
 - Teacher: `/kd4dt-vol/AlexTestScripts/particle_transformer/training/JetClass/Pythia/full/ParT/20250217-025221_example_ParticleTransformer_ranger_lr0.001_batch512/net_best_epoch_state.pt`
-  (0.8588 accuracy on 100k validation jets when loaded strictly; 0.86031 on the 5M test jets `test_20M/*_10[0-4].root`,
+  (85.88% accuracy on 100k validation jets when loaded strictly; 86.031% on the 5M test jets `test_20M/*_10[0-4].root`,
   `results/teacher100m_test5m.json`).
 - New outputs: `/kd4dt-vol/zz-kd4dt/runs/<run id>/` with `train.log`, `weaver.log`, `pred.root`,
   `metrics.json`, `run_meta.json` and a copy of the code that ran.
@@ -122,12 +122,12 @@ uv run python tests/update_snapshot.py                        # after adding run
 
 1. The teacher never loaded. Its weights were loaded with `strict=False` under a wrapper that prefixed every
    key with `teacher_model.`; the log of every KD run lists 229 missing keys. Logged teacher validation
-   accuracy: 0.10, AUC 0.511.
+   accuracy: 10%, AUC 0.511.
 2. The loss was not a KL divergence: `KLDivLoss` was called with probabilities where it expects
    log-probabilities and with the arguments swapped, which gives the negative training losses in the logs
    (about -21.47 at T=10).
 3. The student was not the reference model: 3 layers, 1 class-attention layer, no pair embedding
-   (0.93M parameters against 2.14M). That alone explains 0.70 against 0.7455, including at
+   (0.93M parameters against 2.14M). That alone explains 70% against 74.55%, including at
    `distill_weight=0`, which was plain cross-entropy on the small student.
 4. The adapter that fed the teacher from kinematics-only input put `part_deta` and `part_dphi` in the
    `part_charge` and `part_isChargedHadron` slots.

@@ -1,5 +1,10 @@
 # Findings
 
+Units (owner's request, 2026-12-27): accuracies are written as percentages and accuracy differences in percentage
+points (pp); AUC, losses and learning rates stay as decimals. Text written before that date was converted
+mechanically from decimals (0.002 became 0.2 pp); no value changed. The decimal originals are in git history
+before the commit that added this note, and the code and JSON files keep decimals.
+
 Every number names its source. "Volume" is https://kd4dt-vol.nrp-nautilus.io/, and old logs are under
 `AlexTestScripts/particle_transformer/logs/` there.
 
@@ -12,11 +17,11 @@ Read from the logs of the 2025 runs, not inferred:
 | Teacher weights never loaded | `Missing:` lists 229 keys, all prefixed `teacher_model.`; `Unexpected:` lists the 235 keys of the checkpoint | every `JetClass_KDParT*` log, e.g. `JetClass_KDParTDW0_20250520-153050_...log` lines 377-379 |
 | Teacher was at chance | `evaluate teacher` block: `roc_auc_score` 0.511; confusion matrix puts 86 to 93% of every class into class 7 | same log, after line 454 |
 | Student was not the reference ParT | `Model config` of the student: `num_layers 3`, `num_cls_layers 1`, `pair_embed_dims None` | same log, line 222 |
-| `DW=0` was plain cross-entropy on that student | train loss 1.015 to 0.847, test accuracy 0.70151 | same log |
+| `DW=0` was plain cross-entropy on that student | train loss 1.015 to 0.847, test accuracy 70.151% | same log |
 | The KD loss was not a divergence | train loss between -21.47 and -21.48 for all 50 epochs; -0.704 to -0.715 in the T=2 run | `JetClass_KDParT_20250419-010113_...log`, `JetClass_KDParTTemp2_...log` |
-| PFN through the KD path | teacher: 229 missing keys (a PFN checkpoint given to a ParT teacher); student on all 17 features; lr 0.02 against 0.005 for the baseline; loss NaN during epoch 11; best validation accuracy 0.7310 against 0.7656 for the baseline | `JetClass_KDPFN_20250629-160517_...log`, `JetClass_PFN_20250622-153825_...log` |
+| PFN through the KD path | teacher: 229 missing keys (a PFN checkpoint given to a ParT teacher); student on all 17 features; lr 0.02 against 0.005 for the baseline; loss NaN during epoch 11; best validation accuracy 73.10% against 76.56% for the baseline | `JetClass_KDPFN_20250629-160517_...log`, `JetClass_PFN_20250622-153825_...log` |
 
-So the plateau at 0.70 for every temperature and weight is the accuracy of the small student trained with
+So the plateau at 70% for every temperature and weight is the accuracy of the small student trained with
 (a distorted form of) cross-entropy and a random teacher. It says nothing about whether distillation works.
 The network files on the volume (`networks/kd_ParticleTransformer*.py`) are byte-identical to the one
 attached to the Notion page apart from the default temperature and weight.
@@ -27,9 +32,9 @@ Rescored with `kd4dataset_transfer.metrics`; JSON files in `results/diagnostics/
 
 | Model and path | Accuracy | AUC | File |
 |---|---|---|---|
-| Project teacher checkpoint, upstream network, full data config | 0.8588 | 0.9876 | `a_teacher_upstream_full.json` |
-| Public `ParT_kin.pt`, upstream network, kin data config | 0.7446 | 0.9653 | `c_partkin_upstream_kin.json` |
-| Public `ParT_kin.pt`, `kd_part.py` student, full data config | 0.7446 | 0.9653 | `d_partkin_kdpart_full.json` |
+| Project teacher checkpoint, upstream network, full data config | 85.88% | 0.9876 | `a_teacher_upstream_full.json` |
+| Public `ParT_kin.pt`, upstream network, kin data config | 74.46% | 0.9653 | `c_partkin_upstream_kin.json` |
+| Public `ParT_kin.pt`, `kd_part.py` student, full data config | 74.46% | 0.9653 | `d_partkin_kdpart_full.json` |
 
 - The teacher checkpoint is good; only its loading was broken.
 - The last two rows agree on every score of every jet (maximum absolute difference 0.0), so the new
@@ -42,9 +47,9 @@ Teacher response to the inputs the 2025 code would have fed it (20,000 jets, `re
 
 | Input to the strictly loaded teacher | Accuracy |
 |---|---|
-| all 17 features | 0.8579 |
-| 2025 adapter layout (kinematics copied into slots 0 to 6, zeros elsewhere) | 0.0767 |
-| kinematics in their correct slots, other features zero | 0.0683 |
+| all 17 features | 85.79% |
+| 2025 adapter layout (kinematics copied into slots 0 to 6, zeros elsewhere) | 7.67% |
+| kinematics in their correct slots, other features zero | 6.83% |
 
 A full-feature teacher is unusable on kinematics-only input, in either layout. Distillation therefore has
 to read the full data config so that the teacher sees real particle ID and displacement, which is what
@@ -59,13 +64,13 @@ summary in `results/pilot_cpu/report.txt`.
 
 | Training jets | Seeds | Baseline accuracy | KD accuracy (`dw=0.9, T=1`) | Paired difference | Per seed |
 |---|---|---|---|---|---|
-| 10,000 | 5 | 0.5433 (seed spread 0.0016) | 0.5510 | +0.0077 | +0.0070 +0.0081 +0.0077 +0.0091 +0.0066 |
-| 100,000 | 3 | 0.5853 (seed spread 0.0004) | 0.5864 | +0.0011 | +0.0008 +0.0016 +0.0008 |
+| 10,000 | 5 | 54.33% (seed spread 0.16 pp) | 55.10% | +0.77 pp | +0.70 pp +0.81 pp +0.77 pp +0.91 pp +0.66 pp |
+| 100,000 | 3 | 58.53% (seed spread 0.04 pp) | 58.64% | +0.11 pp | +0.08 pp +0.16 pp +0.08 pp |
 
-- 10,000 jets: the rule is met (all 5 differences positive, mean at least +0.002). KD helps a
+- 10,000 jets: the rule is met (all 5 differences positive, mean at least +0.2 pp). KD helps a
   kinematics-only student when data is scarce. AUC moves the same way, +0.0029, 5 of 5 positive.
 - 100,000 jets: descriptive only, by the amendment. The difference is about the size of the sampling
-  error of a paired difference on 100,000 test jets (roughly 0.001, an estimate, not measured), so it is
+  error of a paired difference on 100,000 test jets (roughly 0.1 pp, an estimate, not measured), so it is
   not distinguishable from zero. Both arms had their best epoch at or next to the last one, so this size
   was limited by the 15-epoch budget, not by data. It neither confirms nor rules out that the gain shrinks
   with data.
@@ -73,7 +78,7 @@ summary in `results/pilot_cpu/report.txt`.
   another dataset. The baseline was calibrated (batch size and epochs) on the baseline arm only; the KD
   arm got no tuning.
 
-Checks required by the preregistration: teacher accuracy on the cached training jets 0.8624 (above 0.80);
+Checks required by the preregistration: teacher accuracy on the cached training jets 86.24% (above 80%);
 no run had a non-finite loss.
 
 ## 2026-12-24: first GPU runs (smoke) and two problems they found
@@ -95,14 +100,14 @@ Smoke runs on A100s (`dw=0.5, T=1`, 400 steps on 1M jets, test on 1M jets of `te
 
 | Run | Training files | Test accuracy | Test AUC | teacher_acc (steps 50 to 400) | Training jets/s, epoch 0 / 1 | Test jets/s |
 |---|---|---|---|---|---|---|
-| `smoke-kd-s1-a100` | `*_000.root` (10) | 0.3432 | 0.786 | 0.867 to 0.874 | 4,033 / 5,215 | 18,105 |
-| `smoke-split-kd-s1-a100` | `train_1M_split12` (120) | 0.5515 | 0.901 | 0.860 to 0.862 | 2,514 / 4,933 | 18,025 |
+| `smoke-kd-s1-a100` | `*_000.root` (10) | 34.32% | 0.786 | 86.7% to 87.4% | 4,033 / 5,215 | 18,105 |
+| `smoke-split-kd-s1-a100` | `train_1M_split12` (120) | 55.15% | 0.901 | 86.0% to 86.2% | 2,514 / 4,933 | 18,025 |
 
-- Both pass the smoke criteria: teacher `235 tensors loaded strictly`, teacher_acc above 0.80, KD term
+- Both pass the smoke criteria: teacher `235 tensors loaded strictly`, teacher_acc above 80%, KD term
   positive and falling, no `nan`, `metrics.json` written. AMP, the teacher under autocast and 6 data
   workers work on GPU.
-- The accuracies are 400 steps of training and say nothing about KD. The 0.3432 is the single-class
-  batch problem; the gap to 0.5515 is the size of the effect of the fix.
+- The accuracies are 400 steps of training and say nothing about KD. The 34.32% is the single-class
+  batch problem; the gap to 55.15% is the size of the effect of the fix.
 - The `KD step` lines are printed inside tqdm's carriage-return progress lines; split the log on `\r`
   to find them.
 - Time estimates at the epoch-1 speed on an A100: about 3.0 h for a `sanity`, `kd10m` or `base10m` run
@@ -117,10 +122,10 @@ one A100 each, image `pytorch/pytorch:2.16.0-cuda13.2-cudnn9-runtime`. Numbers f
 
 | Run | Path | Test accuracy | Test AUC |
 |---|---|---|---|
-| `sanity-ref-kin-s1` | upstream `example_ParticleTransformer.py`, `JetClass_kin.yaml` | 0.73629 | 0.96312 |
-| `sanity-dw0-s1` | `kd_part.py` with `distill_weight=0`, `JetClass_full.yaml`, kinematic features selected by name | 0.73662 | 0.96318 |
+| `sanity-ref-kin-s1` | upstream `example_ParticleTransformer.py`, `JetClass_kin.yaml` | 73.629% | 0.96312 |
+| `sanity-dw0-s1` | `kd_part.py` with `distill_weight=0`, `JetClass_full.yaml`, kinematic features selected by name | 73.662% | 0.96318 |
 
-- Difference +0.00033 accuracy (gate: at most 0.005 in either direction). Passed. The `distill_weight=0` path is
+- Difference +0.033 pp accuracy (gate: at most 0.5 pp in either direction). Passed. The `distill_weight=0` path is
   a faithful baseline, which is the experiment the project page asked for ("setting DW=0 doesn't recover the
   performance of purely supervised learning"): with the 2025 bugs fixed, it does.
 - No `nan` in either log. `sanity-dw0-s1` is also the seed-1 baseline for `kd10m`.
@@ -140,41 +145,41 @@ outputs in `/kd4dt-vol/zz-kd4dt/eval/partkin-test5m-a100/`, numbers in `results/
 
 | Model | Training jets | Test accuracy | Test AUC |
 |---|---|---|---|
-| Public `ParT_kin.pt` | 100M | 0.74547 | 0.96553 |
-| `sanity-dw0-s1` | 10M | 0.73662 | 0.96318 |
-| `kd1m` baselines (seeds 3, 4, 5) | 1M | 0.71426 to 0.71519 | 0.95701 to 0.95720 |
+| Public `ParT_kin.pt` | 100M | 74.547% | 0.96553 |
+| `sanity-dw0-s1` | 10M | 73.662% | 0.96318 |
+| `kd1m` baselines (seeds 3, 4, 5) | 1M | 71.426% to 71.519% | 0.95701 to 0.95720 |
 
-- Agrees with the 0.7446 measured on 100k validation jets. The baselines fall short of it by the amount expected
+- Agrees with the 74.46% measured on 100k validation jets. The baselines fall short of it by the amount expected
   from 10 and 100 times less training data, not from a defect (the `sanity` gate matched the upstream network at
   equal data).
 - Added 2026-12-25 (prereg amendment 5): the project teacher (full features, 100M jets, sha256 `e18a6eb3...`),
-  upstream network, `JetClass_full.yaml`, on the same 5M jets: accuracy 0.86031, AUC 0.98773. Job
+  upstream network, `JetClass_full.yaml`, on the same 5M jets: accuracy 86.031%, AUC 0.98773. Job
   `zz-kd4dt-eval-teacher100m-test5m`, outputs in `/kd4dt-vol/zz-kd4dt/eval/teacher100m-test5m/`, numbers in
-  `results/teacher100m_test5m.json`. Agrees with 0.8588 on 100k validation jets. On identical jets the
-  feature gap at 100M training jets is 0.86031 - 0.74547 = 0.1148 accuracy.
+  `results/teacher100m_test5m.json`. Agrees with 85.88% on 100k validation jets. On identical jets the
+  feature gap at 100M training jets is 86.031% - 74.547% = 11.48 pp accuracy.
 
 ## 2026-12-25: kd1m, KD helps the reference ParT student at 1M training jets (preregistered rule met)
 
-Student: reference ParT, 7 kinematic features. Teacher: the project's full-feature ParT (teacher_acc 0.86 on
+Student: reference ParT, 7 kinematic features. Teacher: the project's full-feature ParT (teacher_acc 86% on
 training batches in every KD run). 1M training jets (`train_1M_split12`), 30 epochs of 1,024,000 samples, test on
 5M jets (`test_20M/*_10[0-4].root`). KD arm `distill_weight=0.9, T=1`; baseline `distill_weight=0`. Paired by seed.
 Numbers from `metrics.json`, saved in `results/kd1m.json`.
 
 | Seed | Baseline run | Baseline acc. | KD run | KD acc. | Difference (acc.) | Difference (AUC) |
 |---|---|---|---|---|---|---|
-| 1 | `kd1m-dw0-t1-s1-a100` | 0.71548 | `kd1m-dw0.9-t1-s1` | 0.72077 | +0.00528 | +0.00172 |
-| 2 | `kd1m-dw0-t1-s2-a100` | 0.71456 | `kd1m-dw0.9-t1-s2` | 0.71929 | +0.00473 | +0.00156 |
-| 3 | `kd1m-dw0-t1-s3` | 0.71426 | `kd1m-dw0.9-t1-s3` | 0.72055 | +0.00629 | +0.00191 |
-| 4 | `kd1m-dw0-t1-s4` | 0.71519 | `kd1m-dw0.9-t1-s4` | 0.71932 | +0.00413 | +0.00085 |
-| 5 | `kd1m-dw0-t1-s5` | 0.71455 | `kd1m-dw0.9-t1-s5-a100` | 0.72109 | +0.00655 | +0.00197 |
+| 1 | `kd1m-dw0-t1-s1-a100` | 71.548% | `kd1m-dw0.9-t1-s1` | 72.077% | +0.528 pp | +0.00172 |
+| 2 | `kd1m-dw0-t1-s2-a100` | 71.456% | `kd1m-dw0.9-t1-s2` | 71.929% | +0.473 pp | +0.00156 |
+| 3 | `kd1m-dw0-t1-s3` | 71.426% | `kd1m-dw0.9-t1-s3` | 72.055% | +0.629 pp | +0.00191 |
+| 4 | `kd1m-dw0-t1-s4` | 71.519% | `kd1m-dw0.9-t1-s4` | 71.932% | +0.413 pp | +0.00085 |
+| 5 | `kd1m-dw0-t1-s5` | 71.455% | `kd1m-dw0.9-t1-s5-a100` | 72.109% | +0.655 pp | +0.00197 |
 
-- Decision rule (prereg `2026-12-23-gpu-plan.md`): all 5 differences positive and mean at least +0.002.
-  Met: 5 of 5 positive, mean +0.00540 (standard deviation over seeds 0.00102; smallest +0.00413). One-sided
+- Decision rule (prereg `2026-12-23-gpu-plan.md`): all 5 differences positive and mean at least +0.2 pp.
+  Met: 5 of 5 positive, mean +0.540 pp (standard deviation over seeds 0.102 pp; smallest +0.413 pp). One-sided
   sign test p = 0.031. AUC moves the same way, mean +0.00160, 5 of 5 positive.
-- Seed spread of the baseline: 0.00051 (standard deviation of the 5 accuracies), so the gain is about 10 times
+- Seed spread of the baseline: 0.051 pp (standard deviation of the 5 accuracies), so the gain is about 10 times
   the seed noise.
-- Descriptive, not part of the rule: the baseline at 10M jets (`sanity-dw0-s1`) is 0.73662 and the public
-  100M-jet model 0.74547, so KD at 1M closes about a quarter of the gap between 1M and 10M jets. KD means 0.72021 against 0.71481.
+- Descriptive, not part of the rule: the baseline at 10M jets (`sanity-dw0-s1`) is 73.662% and the public
+  100M-jet model 74.547%, so KD at 1M closes about a quarter of the gap between 1M and 10M jets. KD means 72.021% against 71.481%.
 - The teacher was trained on all 100M jets, including the student's 1M: legitimate distillation (no test
   leakage), but the KD arm uses a resource the baseline does not have, and the gain cannot yet be attributed to
   the privileged features alone (that needs a matched-data or kinematics-only teacher control).
@@ -186,18 +191,18 @@ Numbers from `metrics.json`, saved in `results/kd1m.json`.
 ## 2026-12-25: corrections after an audit (full report: `kd_audit_2026-12-25.md` in the owner's outputs)
 
 - "About 10 times the seed noise" (kd1m section) overstates it. The standard deviation of a difference of two
-  runs is about 0.0007, and of the 5 paired differences 0.0010, so the mean gain is about 5 times that. Pairing
-  is nominal: the same seed and command gave epoch-0 validation accuracy 0.63835 (`kd1m-dw0-t1-s1`, partial)
-  and 0.65107 (`kd1m-dw0-t1-s1-a100`). The result also holds unpaired: lowest KD run 0.71929, highest baseline
-  0.71548.
-- The sanity gate shows that the two code paths agree within 0.0003 at this project's 10M budget (51M
+  runs is about 0.07 pp, and of the 5 paired differences 0.10 pp, so the mean gain is about 5 times that. Pairing
+  is nominal: the same seed and command gave epoch-0 validation accuracy 63.835% (`kd1m-dw0-t1-s1`, partial)
+  and 65.107% (`kd1m-dw0-t1-s1-a100`). The result also holds unpaired: lowest KD run 71.929%, highest baseline
+  71.548%.
+- The sanity gate shows that the two code paths agree within 0.03 pp at this project's 10M budget (51M
   samples, one run each, reference unseeded). It does not show that either reproduces the upstream recipe
   (500M samples).
 - Which copy counted for seeds 1, 2 and 5 deviated from the letter of amendment 3; see the note at the end of
   `results/prereg/2026-12-23-gpu-plan.md`.
-- The `kd1m` baselines overfit: validation accuracy peaks near 0.715 around epoch 11 and ends near 0.708, while
-  KD ends near 0.718 (`weaver.log` of `kd1m-dw0-t1-s3`, `kd1m-dw0.9-t1-s3`). The tested checkpoint is the
-  best-validation one, so the +0.0054 is not inflated by the late decline, but part of the gain may be
+- The `kd1m` baselines overfit: validation accuracy peaks near 71.5% around epoch 11 and ends near 70.8%, while
+  KD ends near 71.8% (`weaver.log` of `kd1m-dw0-t1-s3`, `kd1m-dw0.9-t1-s3`). The tested checkpoint is the
+  best-validation one, so the +0.54 pp is not inflated by the late decline, but part of the gain may be
   regularisation rather than information from the extra features. No regularised baseline has been run.
 - Implementation audit: no defect found in the loss, its gradient or the feature selection
   (`tests/test_kd_reference.py`). KD costs about 1.3 times the step time and 6 MiB more peak GPU memory at
@@ -210,13 +215,13 @@ test jets), but with all 17 features. One run, no decision rule. Numbers in `res
 
 | Model | Features | Training jets | Test accuracy | Test AUC |
 |---|---|---|---|---|
-| Project teacher | 17 | 100M | 0.86031 | 0.98773 |
-| `teacher1m-full-s1` | 17 | 1M | 0.82388 | 0.98156 |
-| KD student, `kd1m` (mean of 5) | 7 | 1M | 0.72021 | |
-| Baseline, `kd1m` (mean of 5) | 7 | 1M | 0.71481 | |
+| Project teacher | 17 | 100M | 86.031% | 0.98773 |
+| `teacher1m-full-s1` | 17 | 1M | 82.388% | 0.98156 |
+| KD student, `kd1m` (mean of 5) | 7 | 1M | 72.021% | |
+| Baseline, `kd1m` (mean of 5) | 7 | 1M | 71.481% | |
 
-- At 1M jets the 10 extra features are worth about 0.109 accuracy (0.8239 against 0.7148), close to the 0.115 at
-  100M jets. The KD student recovers 0.0054 of that.
+- At 1M jets the 10 extra features are worth about 10.9 pp accuracy (82.39% against 71.48%), close to the 11.5 pp at
+  100M jets. The KD student recovers 0.54 pp of that.
 - An earlier attempt of this run was evicted and restarted from scratch (`teacher1m-full-s1.interrupted-1798211344`).
 
 ## 2026-12-25: kd10m screen, `dw=0.9, T=1` is carried to seeds 2 and 3 (one seed per setting, no claim)
@@ -228,20 +233,20 @@ outputs in `/kd4dt-vol/zz-kd4dt/eval/kd10m-val124/`, numbers in `results/kd10m_v
 
 | Setting | Val. accuracy (fixed 1M) | Val. AUC | AUC guard | Test accuracy | Test AUC | Test difference to baseline |
 |---|---|---|---|---|---|---|
-| baseline `sanity-dw0-s1` | 0.73805 | 0.96333 | | 0.73662 | 0.96318 | |
-| `dw=0.5, T=1` | 0.73914 | 0.96374 | pass | 0.73794 | 0.96359 | +0.00132 |
-| `dw=0.5, T=2` | 0.73909 | 0.96277 | fail | 0.73789 | 0.96262 | +0.00127 |
-| `dw=0.5, T=4` | 0.73819 | 0.95990 | fail | 0.73651 | 0.95966 | -0.00011 |
-| `dw=0.9, T=1` | 0.73953 | 0.96386 | pass | 0.73815 | 0.96372 | +0.00153 |
-| `dw=0.9, T=2` | 0.73881 | 0.96203 | fail | 0.73745 | 0.96189 | +0.00083 |
-| `dw=0.9, T=4` | 0.73683 | 0.95778 | fail | 0.73527 | 0.95757 | -0.00135 |
+| baseline `sanity-dw0-s1` | 73.805% | 0.96333 | | 73.662% | 0.96318 | |
+| `dw=0.5, T=1` | 73.914% | 0.96374 | pass | 73.794% | 0.96359 | +0.132 pp |
+| `dw=0.5, T=2` | 73.909% | 0.96277 | fail | 73.789% | 0.96262 | +0.127 pp |
+| `dw=0.5, T=4` | 73.819% | 0.95990 | fail | 73.651% | 0.95966 | -0.011 pp |
+| `dw=0.9, T=1` | 73.953% | 0.96386 | pass | 73.815% | 0.96372 | +0.153 pp |
+| `dw=0.9, T=2` | 73.881% | 0.96203 | fail | 73.745% | 0.96189 | +0.083 pp |
+| `dw=0.9, T=4` | 73.683% | 0.95778 | fail | 73.527% | 0.95757 | -0.135 pp |
 
 - Pick: `dw=0.9, T=1`, the highest accuracy among the two settings that pass the AUC guard. It is the setting
   used at 1M jets. The old rule's input (weaver's per-epoch validation accuracy) was not consulted.
 - Higher temperature lowers AUC at both weights (T=4 loses 0.003 to 0.006) while accuracy moves much less.
-- Size, descriptive: the test differences of the T=1 settings (+0.0013, +0.0015) are about a quarter of the
-  +0.0054 at 1M jets and about 2 to 3 times the spread of the three 10M baselines (0.73595, 0.73619, 0.73662;
-  standard deviation 0.0003). One seed each: this is a screen, not evidence that KD helps at 10M.
+- Size, descriptive: the test differences of the T=1 settings (+0.13 pp, +0.15 pp) are about a quarter of the
+  +0.54 pp at 1M jets and about 2 to 3 times the spread of the three 10M baselines (73.595%, 73.619%, 73.662%;
+  standard deviation 0.03 pp). One seed each: this is a screen, not evidence that KD helps at 10M.
 - Caveat from amendment 7: the rule was changed after the screen had finished, with the T=4 test result known.
   The pick does not depend on that: `dw=0.9, T=1` also has the highest fixed-subset accuracy without the guard.
 - Next (amendment 5): `dw=0.9, T=1` at seeds 2 and 3 against `base10m-dw0-s2` and `base10m-dw0-s3`.
@@ -253,34 +258,34 @@ the 5M jets. Numbers from `metrics.json`, saved in `results/kd10m_confirm.json`.
 
 | Seed | Baseline | KD | Difference (acc.) | Counts for the rule |
 |---|---|---|---|---|
-| 1 (screen run, selected) | 0.73662 | 0.73815 | +0.00153 | no |
-| 2 | 0.73595 | 0.73811 | +0.00216 | yes |
-| 3 | 0.73619 | 0.73791 | +0.00172 | yes |
+| 1 (screen run, selected) | 73.662% | 73.815% | +0.153 pp | no |
+| 2 | 73.595% | 73.811% | +0.216 pp | yes |
+| 3 | 73.619% | 73.791% | +0.172 pp | yes |
 
-- Rule (amendment 5): both paired differences positive and their mean at least +0.002. Result: both positive,
-  mean +0.00194. Not met, by 0.00006. The rule is applied as written.
-- Descriptive: with seed 1 the mean is +0.00180, 3 of 3 positive, and every KD run is above every baseline
-  (lowest KD 0.73791, highest baseline 0.73662; baseline standard deviation 0.0003). The gain at 10M is about a
-  third of the +0.0054 at 1M. Two pairs cannot support a claim either way (amendment 5).
+- Rule (amendment 5): both paired differences positive and their mean at least +0.2 pp. Result: both positive,
+  mean +0.194 pp. Not met, by 0.006 pp. The rule is applied as written.
+- Descriptive: with seed 1 the mean is +0.180 pp, 3 of 3 positive, and every KD run is above every baseline
+  (lowest KD 73.791%, highest baseline 73.662%; baseline standard deviation 0.03 pp). The gain at 10M is about a
+  third of the +0.54 pp at 1M. Two pairs cannot support a claim either way (amendment 5).
 - By the plan's wording this is "helps at 1M, not established at 10M", not "the gain shrinks with data"; the
   difference between the 1M and 10M gains has not been tested.
 
 ## 2026-12-26: exploratory control `kd1m-t1m`, KD from a teacher trained on the student's own 1M jets
 
 Same as the `kd1m` KD arm (`dw=0.9, T=1`, seeds 1 to 5, same baselines) except the teacher:
-`teacher1m-full-s1` (17 features, trained on the same 1M jets, test accuracy 0.8239; `teacher_acc` on training
-batches 0.836 to 0.846) in place of the 100M-jet teacher (0.8603). No decision rule. `results/kd1m_t1m.json`.
+`teacher1m-full-s1` (17 features, trained on the same 1M jets, test accuracy 82.39%; `teacher_acc` on training
+batches 83.6% to 84.6%) in place of the 100M-jet teacher (86.03%). No decision rule. `results/kd1m_t1m.json`.
 
 | Seed | Baseline | KD, 1M-jet teacher | Difference | KD, 100M-jet teacher | Difference |
 |---|---|---|---|---|---|
-| 1 | 0.71548 | 0.71820 | +0.00272 | 0.72077 | +0.00528 |
-| 2 | 0.71456 | 0.71660 | +0.00203 | 0.71929 | +0.00473 |
-| 3 | 0.71426 | 0.71740 | +0.00314 | 0.72055 | +0.00629 |
-| 4 | 0.71519 | 0.71814 | +0.00296 | 0.71932 | +0.00413 |
-| 5 | 0.71455 | 0.71727 | +0.00273 | 0.72109 | +0.00655 |
+| 1 | 71.548% | 71.820% | +0.272 pp | 72.077% | +0.528 pp |
+| 2 | 71.456% | 71.660% | +0.203 pp | 71.929% | +0.473 pp |
+| 3 | 71.426% | 71.740% | +0.314 pp | 72.055% | +0.629 pp |
+| 4 | 71.519% | 71.814% | +0.296 pp | 71.932% | +0.413 pp |
+| 5 | 71.455% | 71.727% | +0.273 pp | 72.109% | +0.655 pp |
 
-- KD from the 1M-jet teacher: 5 of 5 positive, mean +0.00272 (standard deviation 0.0004). KD from the 100M-jet
-  teacher gains a further +0.00268 on average (5 of 5 seeds higher).
+- KD from the 1M-jet teacher: 5 of 5 positive, mean +0.272 pp (standard deviation 0.04 pp). KD from the 100M-jet
+  teacher gains a further +0.268 pp on average (5 of 5 seeds higher).
 - So about half of the `kd1m` gain survives when the teacher has seen no jets beyond the student's 1M, and
   about half goes with the teacher's 100 times larger training set (or its higher accuracy; the two are not
   separated).
@@ -292,33 +297,33 @@ batches 0.836 to 0.846) in place of the 100M-jet teacher (0.8603). No decision r
 
 - Whether the KD gain holds at 10M training jets (`kd10m` screen, then `base10m` comparison).
 - Whether a distilled student transfers better to TopLandscape (not registered yet).
-- Why the 2025 `kin_mean` evaluation gave 0.4420 (suspected train/evaluation fill mismatch; not checked).
+- Why the 2025 `kin_mean` evaluation gave 44.20% (suspected train/evaluation fill mismatch; not checked).
 
 ## 2026-12-27: attribution at 1M jets (prereg amendment 8)
 
 All 20 rows of `results/attribution1m.json` (`runs results kd1m kd1m-tkin ls1m`), test accuracy and AUC on the 5M
 test jets, seeds 1 to 5. Every `kd1m-tkin` run logged `Teacher features: kin idx=[0, 1, 2, 3, 4, 15, 16]`, a strict
-load of `ParT_kin.pt` (235 tensors) and `teacher_acc` 0.747 on training batches (`weaver.log` of seeds 1 and 5 read).
+load of `ParT_kin.pt` (235 tensors) and `teacher_acc` 74.7% on training batches (`weaver.log` of seeds 1 and 5 read).
 
 | Arm (1M training jets, kinematics-only student) | Accuracy, seeds 1 to 5 | Mean | Mean AUC | Mean gain over baseline |
 |---|---|---|---|---|
-| Baseline (`kd1m-dw0`) | 0.71548, 0.71456, 0.71426, 0.71519, 0.71455 | 0.71481 | 0.95715 | |
-| Label smoothing 0.1 (`ls1m`) | 0.71615, 0.71570, 0.71474, 0.71415, 0.71528 | 0.71520 | 0.95673 | +0.00040 (4 of 5 positive) |
-| KD, full-feature teacher (`kd1m`) | 0.72077, 0.71929, 0.72055, 0.71932, 0.72109 | 0.72021 | 0.95875 | +0.00540 (5 of 5) |
-| KD, kinematics-only teacher (`kd1m-tkin`) | 0.73899, 0.73910, 0.73896, 0.73894, 0.73918 | 0.73903 | 0.96394 | +0.02423 (5 of 5) |
+| Baseline (`kd1m-dw0`) | 71.548%, 71.456%, 71.426%, 71.519%, 71.455% | 71.481% | 0.95715 | |
+| Label smoothing 0.1 (`ls1m`) | 71.615%, 71.570%, 71.474%, 71.415%, 71.528% | 71.520% | 0.95673 | +0.040 pp (4 of 5 positive) |
+| KD, full-feature teacher (`kd1m`) | 72.077%, 71.929%, 72.055%, 71.932%, 72.109% | 72.021% | 0.95875 | +0.540 pp (5 of 5) |
+| KD, kinematics-only teacher (`kd1m-tkin`) | 73.899%, 73.910%, 73.896%, 73.894%, 73.918% | 73.903% | 0.96394 | +2.423 pp (5 of 5) |
 
 Preregistered quantities:
-- F(s), full-teacher KD minus kin-teacher KD: -0.01822, -0.01981, -0.01840, -0.01962, -0.01809; mean -0.01883,
+- F(s), full-teacher KD minus kin-teacher KD: -1.822 pp, -1.981 pp, -1.840 pp, -1.962 pp, -1.809 pp; mean -1.883 pp,
   0 of 5 positive. Rule not met: **not shown that the extra features add to the gain.**
-- S(s), full-teacher KD minus label smoothing: +0.00461, +0.00359, +0.00582, +0.00518, +0.00582; mean +0.00500,
+- S(s), full-teacher KD minus label smoothing: +0.461 pp, +0.359 pp, +0.582 pp, +0.518 pp, +0.582 pp; mean +0.500 pp,
   5 of 5 positive. Rule met: **the gain is more than label smoothing at 0.1.**
 
 Beyond the rules (descriptive; the rule for F tested one direction only and set no rule for the reverse):
-- F is negative at every seed, by about 0.019. With the same loss, weight, temperature, data and budget, the
+- F is negative at every seed, by about 1.9 pp. With the same loss, weight, temperature, data and budget, the
   kinematics-only teacher gives about 4.5 times the gain of the full-feature teacher, although it is the weaker
-  model (0.74547 against 0.86031 on these test jets).
-- The 1M-jet student taught by `ParT_kin.pt` (0.73903) is above the 10M-jet baselines trained from labels
-  (0.73595 to 0.73662) and 0.0064 below its teacher.
+  model (74.547% against 86.031% on these test jets).
+- The 1M-jet student taught by `ParT_kin.pt` (73.903%) is above the 10M-jet baselines trained from labels
+  (73.595% to 73.662%) and 0.64 pp below its teacher.
 - Label smoothing at 0.1 gives no gain here (and lower AUC), so generic target softening at that value does not
   explain either KD gain.
 
@@ -331,6 +336,6 @@ What this does and does not show:
   labels carry a 100M-jet kinematics-only model into a student that sees 1M jets; it is not a claim about
   features. `kd1m-t1m` showed that about half of the full-teacher gain needs the teacher's larger training set.
 - Not tested: other temperatures or weights for either teacher at 1M (the full teacher's best setting may
-  differ), more student data (at 10M the kin teacher's own ceiling, 0.7455, is close to the baseline), and
+  differ), more student data (at 10M the kin teacher's own ceiling, 74.55%, is close to the baseline), and
   transfer to other datasets, which is the project's actual target.
 - Pairing by seed is nominal (see the audit note), and the kd1m KD numbers were known before these runs.

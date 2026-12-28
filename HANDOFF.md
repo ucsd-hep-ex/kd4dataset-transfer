@@ -17,13 +17,13 @@ Done and verified:
 
 - The 2025 KD results are explained (teacher never loaded, loss was not a divergence, student was not the
   reference model). Evidence with log names: `results/findings.md`.
-- The teacher checkpoint is good: 0.8588 accuracy on 100k real validation jets when loaded strictly.
+- The teacher checkpoint is good: 85.88% accuracy on 100k real validation jets when loaded strictly.
 - The new student path reproduces the public kinematics-only ParT on every score of 100k real jets.
 - The kit (`networks/kd_part.py`, run registry, manifests, metrics) passes `scripts/check.sh` on the final
   commit under `uv` (torch 2.16, weaver-core 0.5.5, CPU): unit tests, an end-to-end weaver run with a
   teacher and paired students on synthetic data, and a bash run of the exact job script on synthetic data.
 - CPU pilot on real jets with a small PFN student: KD beats the paired baseline at 10,000 training jets
-  (+0.0077 accuracy, 5 of 5 seeds). Details in "Pilot result" at the end of this file.
+  (+0.77 pp accuracy, 5 of 5 seeds). Details in "Pilot result" at the end of this file.
 
 Not done:
 
@@ -115,7 +115,7 @@ It trains a ParT student with KD for 400 steps on 1M jets and tests on 1M jets. 
 https://kd4dt-vol.nrp-nautilus.io/zz-kd4dt/runs/smoke-kd-s1/. Pass criteria (also in the prereg file):
 
 - `Teacher: arch=part, 235 tensors loaded strictly from ...`
-- `KD step ...: CE=... KD=... teacher_acc=...` with `teacher_acc` at 0.80 or higher, `KD` positive
+- `KD step ...: CE=... KD=... teacher_acc=...` with `teacher_acc` at 80% or higher, `KD` positive
 - no `nan` in `Train AvgLoss`; `metrics.json` exists at the end
 
 Write down the two `avg. speed` values (training and testing). They decide how long everything else takes:
@@ -152,7 +152,7 @@ kubectl apply -f queue/zz-kd4dt-sanity-ref-kin-s1.yaml -f queue/zz-kd4dt-sanity-
 uv run python -m kd4dataset_transfer.runs results sanity --save results/sanity.json
 ```
 
-Gate: the two test accuracies differ by at most 0.005. This is the experiment the project page asked for
+Gate: the two test accuracies differ by at most 0.5 pp. This is the experiment the project page asked for
 ("setting DW=0 doesn't recover the performance of purely supervised learning"), now with the reference
 student. If the gate fails, stop and find out why before any KD run.
 
@@ -175,7 +175,7 @@ uv run python -m kd4dataset_transfer.runs results kd1m --save results/kd1m.json
 
 The command prints every run's accuracy and AUC, each KD run's difference to its paired baseline, and
 the mean over seeds. Apply the decision rule in `results/prereg/2026-12-23-gpu-plan.md` as written:
-KD helps if all 5 paired differences are positive and their mean is at least +0.002.
+KD helps if all 5 paired differences are positive and their mean is at least +0.2 pp.
 
 ## Step 5: kd10m and base10m (eight runs), only if Step 4 says KD helps
 
@@ -230,9 +230,9 @@ GPU resource name it counts, and whether it expects a job-name prefix other than
      the 100M run, the TopLandscape comparison. Building and smoke-testing the TopLandscape fine-tuning path is
      allowed.
    - Checks done instead of new runs: test predictions are made in eval mode without a teacher and the five
-     `kd1m-tkin` accuracies differ (0.73894 to 0.73918), so the gain is not a teacher leaking into inference.
-     Final KD term and student-teacher agreement on training batches (seed 3 logs): full teacher 0.301 and 0.823,
-     1M full teacher 0.269 and 0.826, kin teacher 0.024 and 0.939. Under this recipe the trained students match
+     `kd1m-tkin` accuracies differ (73.894% to 73.918%), so the gain is not a teacher leaking into inference.
+     Final KD term and student-teacher agreement on training batches (seed 3 logs): full teacher 0.301 and 82.3%,
+     1M full teacher 0.269 and 82.6%, kin teacher 0.024 and 93.9%. Under this recipe the trained students match
      the kin teacher far more closely than the full-feature teachers. That the full-feature targets cannot be
      predicted from kinematics is a hypothesis consistent with this, not something these numbers establish.
    - Codex could not verify: the checkpoints on the volume and their provenance, train/test event overlap, the
@@ -256,9 +256,9 @@ GPU resource name it counts, and whether it expects a job-name prefix other than
      the end-to-end check. The comparison protocol (which students, seeds, rule) is left for the owner.
 
 3. 2026-12-27, launch gate for the 13-feature teacher. Amendment 9 required `ParT_kinpid.pt` to score above
-   0.80; that number was Claude's guess. It scores 0.7911. Codex was asked whether to correct the gate or hold the
+   80%; that number was Claude's guess. It scores 79.11%. Codex was asked whether to correct the gate or hold the
    group: correct it, for kinpid only, as an adaptive launch-check correction made before any outcome of the group
-   exists; keep the public full teacher's gate (near 0.86). Recorded in the prereg note on amendment 9, with the
+   exists; keep the public full teacher's gate (near 86%). Recorded in the prereg note on amendment 9, with the
    evidence that the 13-feature path is fed correctly. `kd1m-tkinpid` goes ahead; `kd1m-tfullpub` waits for its
    own score.
 
@@ -277,13 +277,13 @@ summary in `results/pilot_cpu/report.txt`.
 
 | Training jets | Seeds | Baseline accuracy | KD accuracy (`dw=0.9, T=1`) | Paired difference | Per seed |
 |---|---|---|---|---|---|
-| 10,000 | 5 | 0.5433 (seed spread 0.0016) | 0.5510 | +0.0077 | +0.0070 +0.0081 +0.0077 +0.0091 +0.0066 |
-| 100,000 | 3 | 0.5853 (seed spread 0.0004) | 0.5864 | +0.0011 | +0.0008 +0.0016 +0.0008 |
+| 10,000 | 5 | 54.33% (seed spread 0.16 pp) | 55.10% | +0.77 pp | +0.70 pp +0.81 pp +0.77 pp +0.91 pp +0.66 pp |
+| 100,000 | 3 | 58.53% (seed spread 0.04 pp) | 58.64% | +0.11 pp | +0.08 pp +0.16 pp +0.08 pp |
 
-- 10,000 jets: the rule is met (all 5 differences positive, mean at least +0.002). KD helps a
+- 10,000 jets: the rule is met (all 5 differences positive, mean at least +0.2 pp). KD helps a
   kinematics-only student when data is scarce. AUC moves the same way, +0.0029, 5 of 5 positive.
 - 100,000 jets: descriptive only, by the amendment. The difference is about the size of the sampling
-  error of a paired difference on 100,000 test jets (roughly 0.001, an estimate, not measured), so it is
+  error of a paired difference on 100,000 test jets (roughly 0.1 pp, an estimate, not measured), so it is
   not distinguishable from zero. Both arms had their best epoch at or next to the last one, so this size
   was limited by the 15-epoch budget, not by data. It neither confirms nor rules out that the gain shrinks
   with data.

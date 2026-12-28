@@ -23,7 +23,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kd4dataset_transfer import registry, runs as R  # noqa: E402,F401
 
 E = html.escape
-A100_CAP = 7               # owner, 2026-12-24: 5 more than the standing 2, until they say stop
+A100_CAP = 24              # owner, 2026-12-27: more A100s allowed, total under the cms-ml quota of 26 (shared with
+                           # other projects; submissions keep 2 free). Was 7 from 2026-12-24, 2 before that.
 PENDING_ALERT_H = 3        # a pod pending longer than this is reported by --check
 STALE_LOG_MIN = 30         # a running pod whose train.log has not changed for this long is reported
 LOG_TAIL_BYTES = 3_000_000  # a 10M-jet train.log is about 20 MB (1 MB per epoch) and takes a minute to download whole

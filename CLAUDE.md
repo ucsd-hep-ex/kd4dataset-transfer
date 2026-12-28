@@ -36,7 +36,9 @@ Distillation for Dataset Transfer".
   Prereg amendment 9 (teacher grid at 1M): `kd1m-tk1m` (5 runs) and `kd1m-tkinpid` seeds 1, 2 submitted on A100s
   on 2026-12-27. Still to submit as A100 pods free up (never more than 7 running or pending, each run once, no
   copies): the rest of `kd1m-tkinpid`, then `kd1m-tfullpub` seeds 1 to 5 (its gate passed: `ParT_full.pt` scores
-  86.046%), then `kd10m-tfullpub` seeds 1 to 3 (prereg amendment 10, owner's yes on 2026-12-27). The order and the
+  86.046%), then `kd10m-tfullpub` seeds 1 to 3 (prereg amendment 10, owner's yes on 2026-12-27). Later the same day the owner
+  asked for the attribution rerun with the public teacher and lifted the A100 cap to the namespace quota: all of
+  these are now submitted (`kd1m-tfullpub` on generic GPUs, the rest on A100s). The order and the
   cap are in `/tmp/claude-1000/s/656786337853/scratchpad/topup.py`, run at each hourly check. Do not use AskUserQuestion
   while the owner is away. TopLandscape fine-tuning path built; only `smoke-top-ft-kin-s1` is launched, and the
   transfer comparison is the owner's to design.
@@ -97,6 +99,10 @@ uv run python tests/update_snapshot.py                        # after adding run
 - GPU limit (owner, 2026-12-23): at most 2 A100s at a time, pending pods included; no limit on other GPU
   types. Render with `--gpu gpu` unless a whole pair fits on the two A100s.
   Temporary (owner, 2026-12-24): 5 more A100s, 7 in all, until the owner says stop.
+  Owner, 2026-12-27: "U can use more a100s. Just keep the total under the namespace quota". The quota is 26 A100s
+  for all of `cms-ml`, waiting pods included (`kubectl get resourcequota`; table by user at
+  https://collide2v-data.nrp-nautilus.io/status/). Check it before every A100 submission and leave 2 free for
+  other users (Claude's choice).
 - Do not edit the Notion project page (owner, 2026-12-23). Results go to `results/findings.md`.
 
 ## Compute (NRP Nautilus)

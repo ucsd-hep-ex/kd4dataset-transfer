@@ -28,7 +28,9 @@ class Site:
     data_dir: str            # contains train_100M/, val_5M/, test_20M/
     out_root: str            # one sub-directory per run
     code_dir: str            # holds the flat copies of CODE_FILES
-    teacher_ckpt: str = ''   # full-feature teacher
+    teacher_ckpt: str = ''   # the project's 2025 full-feature teacher; retired 2026-12-27 (owner): kept only so that
+                             # the commands of launched runs do not change. New runs name a public checkpoint
+                             # in `options` and leave `needs_teacher` False.
     gpus: str = '0'
     num_workers: int = 6
     derived_dir: str = ''    # data made by this project from data_dir (e.g. split training files)
@@ -54,7 +56,7 @@ class Run:
     network: str = 'kd_part.py'
     data_config: str = 'JetClass_full.yaml'
     options: tuple = ()                 # ((name, value), ...) network options, in order
-    needs_teacher: bool = False         # adds `teacher_ckpt` from the site
+    needs_teacher: bool = False         # adds the site's retired teacher; launched runs only, not for new runs
     train_glob: str = '*.root'          # which files of train_100M; '*_00[0-9].root' = 10 files per class = 10M jets
     batch_size: int = 512
     start_lr: float = 1e-3

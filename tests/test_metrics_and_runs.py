@@ -314,3 +314,22 @@ def test_teacher_grid_runs_differ_from_the_kd1m_kd_run_only_in_the_teacher():
     # the born-again teacher is the counting copy of the seed-1 baseline
     assert registry.TEACHER_GRID['kd1m-tk1m'][0] == '%s/%s/net_best_epoch_state.pt' % (
         runs.NRP.out_root, runs.chosen('kd1m-dw0-t1-s1'))
+
+
+def test_no_new_run_uses_the_retired_project_teacher():
+    """Owner, 2026-12-27: public checkpoints only. The runs below were launched with the project's 2025 teacher
+    before that; nothing may be added to them. A project-trained teacher is allowed only where no public one
+    exists (one trained on the student's own 1M jets)."""
+    legacy = ({'kd10m-dw%s-t%d-s1' % (dw, t) for dw in ('0.5', '0.9') for t in (1, 2, 4)}
+              | {'kd10m-dw%s-t%d-s1-l40' % (dw, t) for dw, t in (('0.5', 1), ('0.5', 2), ('0.5', 4), ('0.9', 1), ('0.9', 2))}
+              | {'kd10m-dw0.9-t1-s2', 'kd10m-dw0.9-t1-s3', 'kd1m-dw0.9-t1-s5-a100', 'smoke-kd-s1', 'smoke-kd-s1-a100',
+                 'smoke-split-kd-s1-a100'} | {'kd1m-dw0.9-t1-s%d' % s for s in (1, 2, 3, 4, 5)})
+    assert {r.id for r in runs.RUNS.values() if r.needs_teacher} == legacy
+    public = registry.MODELS + '/'
+    own_1m = {registry.T1M_CKPT, registry.TEACHER_GRID['kd1m-tk1m'][0]}
+    for r in runs.RUNS.values():
+        for key in ('teacher_ckpt', 'pretrained'):
+            ckpt = runs.option(r, key)
+            assert ckpt is None or ckpt.startswith(public) or ckpt in own_1m, (r.id, ckpt)
+        assert runs.NRP.teacher_ckpt not in ' '.join(runs.weaver_command(r, runs.NRP)) or r.id in legacy
+    assert registry.KIN_CKPT.startswith(public) and not runs.NRP.teacher_ckpt.startswith(public)

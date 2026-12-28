@@ -214,6 +214,12 @@ GPU resource name it counts, and whether it expects a job-name prefix other than
 
 - GPUs: at most 2 A100s at a time; no limit on other GPU types.
 - Notion: leave the project page as it is. Do not edit it.
+- 2026-12-27, teachers: "Let's discard that and ONLY use publicly available checkpoints from now on. Only train
+  new teachers when no public checkpoints exist". "That" is the project's full-feature teacher trained on
+  2025-02-17 (`.../full/ParT/20250217-025221_.../net_best_epoch_state.pt`), used by `kd1m`, `kd10m` and
+  `kd10m-confirm`. Their results stay in the record, labelled as made with the retired teacher. The full-feature
+  arm from now on is the public `ParT_full.pt` (`kd1m-tfullpub`). Teachers trained on the student's own 1M jets
+  (`teacher1m-full-s1`, the `kd1m-tk1m` teacher) have no public counterpart and stay.
 
 ## Decisions made while the owner was away (from 2026-12-27; owner: "Proceed without me and record the decisions made. Discuss with codex before making decisions.")
 

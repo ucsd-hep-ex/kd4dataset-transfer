@@ -110,6 +110,10 @@ for _s in (1, 2, 3, 4, 5):
                  test_glob=TEST_5M, num_epochs=30, samples_per_epoch=1_024_000, **TRAIN_1M_SPLIT,
                  options=(('distill_weight', 0), ('temp', 1), ('seed', _s), ('label_smoothing', 0.1))))
 
+# Teachers (owner, 2026-12-27): only publicly available checkpoints from now on (MODELS below and KIN_CKPT). A
+# teacher is trained by the project only where no public one exists (a teacher trained on the student's own 1M
+# jets: T1M_CKPT, kd1m-tk1m). Runs with `needs_teacher=True` used the project's 2025 full-feature teacher, which
+# is retired; tests/test_metrics_and_runs.py freezes that list.
 # --- teacher grid at 1M jets (prereg amendment 9): which teacher helps the kinematics-only student? -----------
 # all with the kd1m KD setting (dw=0.9, T=1), seeds 1 to 5, paired with the kd1m baselines
 MODELS = '/kd4dt-vol/AlexTestScripts/particle_transformer/models'

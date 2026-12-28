@@ -77,6 +77,11 @@ uv run python tests/update_snapshot.py                        # after adding run
 - Every comparison is paired: same `seed`, same data config, same loop; arms differ only in
   `distill_weight` and `temp` (and, for the 1M attribution runs, the teacher or `label_smoothing`). The
   baseline of a KD run is the `distill_weight=0` run through `kd_part.py` without label smoothing.
+- Teachers (owner, 2026-12-27): only publicly available checkpoints (`ParT_full.pt`, `ParT_kinpid.pt`, `ParT_kin.pt`
+  under `/kd4dt-vol/AlexTestScripts/particle_transformer/models/`). Train a teacher only where no public one
+  exists (so far: teachers trained on the student's own 1M jets). The project's 2025 full-feature teacher is
+  retired: `kd1m`, `kd10m` and `kd10m-confirm` used it, so report those as "retired project teacher" and do not
+  build new comparisons on them. New runs name their checkpoint in `options`; never set `needs_teacher`.
 - Write the decision rule in `results/prereg/` before launching. Report exploratory arms as exploratory.
 - Numbers come from `metrics.json` (rescored from `pred.root`, collected with the `results` command) or
   from a named log line, never from memory. A KD run is compared with `runs.baseline_of(run)` only.
@@ -105,9 +110,11 @@ uv run python tests/update_snapshot.py                        # after adding run
   weaver gives each data worker a disjoint slice of the sorted file list, so a training set with few files
   per class starves workers of classes. `kd1m` uses `/kd4dt-vol/zz-kd4dt/data/train_1M_split12/` (the 10
   `*_000.root` files cut in 12 pieces each by `scripts/split_root.py`; `Run.train_dir`, `Site.derived_dir`).
-- Teacher: `/kd4dt-vol/AlexTestScripts/particle_transformer/training/JetClass/Pythia/full/ParT/20250217-025221_example_ParticleTransformer_ranger_lr0.001_batch512/net_best_epoch_state.pt`
+- Retired teacher (not for new runs; see Rules): `/kd4dt-vol/AlexTestScripts/particle_transformer/training/JetClass/Pythia/full/ParT/20250217-025221_example_ParticleTransformer_ranger_lr0.001_batch512/net_best_epoch_state.pt`
   (85.88% accuracy on 100k validation jets when loaded strictly; 86.031% on the 5M test jets `test_20M/*_10[0-4].root`,
-  `results/teacher100m_test5m.json`).
+  `results/teacher100m_test5m.json`). Public teachers on the same 5M test jets: `ParT_full.pt` 86.046%,
+  `ParT_kinpid.pt` 79.110%, `ParT_kin.pt` 74.547% (`results/partfull_public_test5m.json`, `partkinpid_test5m.json`,
+  `partkin_test5m.json`).
 - New outputs: `/kd4dt-vol/zz-kd4dt/runs/<run id>/` with `train.log`, `weaver.log`, `pred.root`,
   `metrics.json`, `run_meta.json` and a copy of the code that ran.
 - A manifest is a ConfigMap with the code plus a Job, so a launch does not depend on the repository being

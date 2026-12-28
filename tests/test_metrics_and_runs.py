@@ -317,6 +317,12 @@ def test_teacher_grid_runs_differ_from_the_kd1m_kd_run_only_in_the_teacher():
 
 
 CKPT_KEYS = ('teacher_ckpt', 'pretrained', '--load-model-weights')
+EXTRA_FLAGS = {'--lr-scheduler', '--optimizer-option'}   # the only weaver flags a run may add through `extra`
+
+
+def _extra_is_plain(run):
+    """`extra` may hold only the flags above, so no checkpoint can come in as `--key=value` or an abbreviation."""
+    return all(a in EXTRA_FLAGS for a in run.extra if a.startswith('-'))
 
 
 def _checkpoints(cmd):
@@ -346,6 +352,7 @@ def test_no_new_run_uses_the_retired_project_teacher():
         assert named <= allowed and n_teacher <= 1, (r.id, named - allowed, n_teacher)
         assert (runs.NRP.teacher_ckpt in named) == (r.id in legacy)
         assert bool(named) == bool(runs.option(r, 'distill_weight') or r.dataset == 'top'), (r.id, named)
+        assert _extra_is_plain(r), (r.id, r.extra)
     # the guard itself: each of these would be a new run with a non-public checkpoint
     kd, base = runs.RUNS['kd1m-tkin-dw0.9-t1-s1'], runs.RUNS['kd1m-dw0-t1-s3']
     with_teacher = lambda path: (('distill_weight', 0.9), ('teacher_ckpt', path))  # noqa: E731
@@ -359,6 +366,8 @@ def test_no_new_run_uses_the_retired_project_teacher():
                 dataclasses.replace(kd, id='x', extra=('--network-option', 'teacher_ckpt', "'%s'" % registry.KIN_CKPT))):
         named, n_teacher = _checkpoints(runs.weaver_command(bad, runs.NRP))
         assert not named <= public | own_1m or n_teacher > 1, bad
+    for extra in (('--load-model-weights=/private/backbone',), ('--load-model=/private/backbone',), ('-m', '/private/x')):
+        assert not _extra_is_plain(dataclasses.replace(base, id='y', extra=extra))
 
 
 def test_kd10m_with_the_public_teacher_differs_from_kd10m_confirm_only_in_the_teacher():

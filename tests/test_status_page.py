@@ -79,7 +79,7 @@ def test_copy_counts_when_the_original_was_never_launched_and_bad_files_do_not_s
             run('k2', 'kd', baseline='b', seed=2), run('k3', 'kd', baseline='b', seed=3)]
     folder(tmp_path, 'b-a100', acc=0.70)
     folder(tmp_path, 'k', acc=0.71)
-    for rid, bad in (('k2', '[]'), ('k3', '{"accuracy": "0.9"}')):
+    for rid, bad in (('k2', '[]'), ('k3', '{"accuracy": 1e999}')):
         folder(tmp_path, rid)
         (tmp_path / 'zz-kd4dt' / 'runs' / rid / 'metrics.json').write_text(bad)
     rows = sp.collect(runs, {'jobs': [], 'pods': []}, tmp_path)
@@ -87,11 +87,15 @@ def test_copy_counts_when_the_original_was_never_launched_and_bad_files_do_not_s
     assert abs(by['k']['gain'] - 1.0) < 1e-9 and by['k2']['accuracy'] is None and by['k3']['accuracy'] is None
     g = {x['group']: x for x in sp.groups(rows)}
     assert (g['kd']['n_done'], g['kd']['n']) == (1, 3)
-    assert 'not a result yet' in sp.render(rows, None, NOW)
+    text = sp.render(rows, None, NOW)
+    assert 'not a result yet' in text and 'Still without a result: k2 (stopped), k3 (stopped).' in text
+    assert '<b>0</b><span>registered, not launched' in text             # `b` itself never ran, its copy counts
 
 
 def test_only_reason_codes_reach_the_page():
     pod = {'status': {'containerStatuses': [{'state': {'waiting': {'reason': 'pull failed for registry.example/secret'}}}]}}
+    assert sp.pod_reason(pod) == 'waiting'
+    pod['status']['containerStatuses'][0]['state']['waiting']['reason'] = 'PrivateHostname'
     assert sp.pod_reason(pod) == 'waiting'
     pod['status']['containerStatuses'][0]['state']['waiting']['reason'] = 'ImagePullBackOff'
     assert sp.pod_reason(pod) == 'ImagePullBackOff'

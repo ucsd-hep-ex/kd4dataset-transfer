@@ -95,10 +95,15 @@ def _ts(s):
     return dt.datetime.fromisoformat(s.replace('Z', '+00:00')) if s else None
 
 
+REASONS = {'ImagePullBackOff', 'ErrImagePull', 'CrashLoopBackOff', 'CreateContainerConfigError', 'CreateContainerError',
+           'InvalidImageName', 'OOMKilled', 'Error', 'Evicted', 'ContainerCannotRun', 'DeadlineExceeded',
+           'BackoffLimitExceeded', 'PodFailurePolicy', 'StartError', 'Completed'}
+
+
 def _code(s):
     """A Kubernetes reason code (one CamelCase word such as ImagePullBackOff) or ''. Free text from the cluster
     never reaches the page."""
-    return s if isinstance(s, str) and re.fullmatch(r'[A-Za-z]{1,40}', s) else ''
+    return s if s in REASONS else ''
 
 
 def pod_reason(pod):
@@ -181,7 +186,8 @@ def a100_summary(quotas, all_pods, names=None):
 # volume
 # ---------------------------------------------------------------------------------------------------------------
 def _num(x):
-    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and x == x else None
+    ok = isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and abs(x) != float('inf')
+    return float(x) if ok else None
 
 
 def _tail(path, n=2_000_000):
@@ -200,7 +206,7 @@ def read_run(folder):
         return out
     try:
         m = json.loads(_tail(folder / 'metrics.json', 100_000))
-        if isinstance(m, dict) and _num(m.get('accuracy')) is not None:
+        if isinstance(m, dict) and _num(m.get('accuracy')) is not None and 0 <= m['accuracy'] <= 1:
             out.update(accuracy=_num(m['accuracy']), auc=_num(m.get('auc')), n=_num(m.get('n')),
                        finished_at=(folder / 'metrics.json').stat().st_mtime)
     except (OSError, ValueError):
@@ -239,7 +245,7 @@ def collect(runs, cluster, volume):
             disk = read_run(Path(volume) / 'zz-kd4dt' / 'runs' / run['id'])
         except Exception as ex:  # noqa: BLE001  (one unreadable folder must not stop the page)
             print('could not read %s: %s' % (run['id'], ex))
-            disk = read_run(Path('/nonexistent'))
+            disk = dict(read_run(Path('/nonexistent')), exists=True)      # shown as stopped or by its Job
         job = job_state(jobs[run['job']], cluster['pods']) if run['job'] in jobs else None
         if job is None and not disk['exists']:
             state = 'not launched'
@@ -364,7 +370,7 @@ def render(rows, a100, now):
     order = {'failed': 0, 'no metrics': 1, 'running': 2, 'pending': 3, 'stopped': 4}
     live.sort(key=lambda r: (order[r['state']], r['id']))
     counts = {s: sum(1 for r in rows if r['state'] == s) for s in ('running', 'pending', 'failed', 'finished')}
-    unlaunched = sum(1 for r in rows if r['state'] == 'not launched')
+    unlaunched = sum(1 for r in rows if r['state'] == 'not launched' and not r['copy_of'] and not r['res'])
 
     def link(r):
         return "<a class='mono' href='../runs/%s/'>%s</a>" % (e(r['id']), e(r['id']))
@@ -409,6 +415,9 @@ def render(rows, a100, now):
                                              '' if r['res']['auc'] is None else '%.4f' % r['res']['auc'])
             for r in sorted(g['runs'], key=lambda r: r['id']) if r['res'])
         note = next((r['note'] for r in g['runs'] if r['note']), '')
+        missing = ['%s (%s)' % (r['id'], r['state']) for r in sorted(g['runs'], key=lambda r: r['id']) if not r['res']]
+        if missing:
+            note += ' Still without a result: ' + ', '.join(missing) + '.'
         return ("<h3 class='mono' id='g-%s'>%s</h3><p class='sub' style='margin:0 0 8px'>%s %s<br>%s</p><div class='wrap'><table>"
                 "<tr><th>Run</th><th class='num'>Seed</th><th class='num'>Test accuracy</th>"
                 "<th class='num'>Paired baseline</th><th class='num'>Gain</th><th class='num'>AUC</th></tr>%s</table></div>"

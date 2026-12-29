@@ -1,0 +1,52 @@
+{
+ "10M_metrics_json_accuracy_pct": {
+  "baseline": {
+   "sanity-dw0-s1": 73.66198,
+   "base10m-dw0-s2": 73.59536,
+   "base10m-dw0-s3": 73.61924
+  },
+  "kd_full_public": {
+   "s1": 73.86284,
+   "s2": 73.82598,
+   "s3": 73.84434
+  },
+  "paired_gain_pp": [
+   0.20086,
+   0.23062,
+   0.2251
+  ],
+  "kd_kin/kinpid": "no metrics.json yet (not finished)",
+  "temperature_screen_other_nonpublic_full_teacher_s1": {
+   "dw0.9": {
+    "T1": 73.81464,
+    "T2": 73.74544,
+    "T4": 73.52738
+   },
+   "dw0.5": {
+    "T1": 73.79436,
+    "T2": 73.78924,
+    "T4": 73.65142
+   }
+  }
+ },
+ "objective_0.1CE+0.9KL": {
+  "kin": {
+   "test_bestepoch": 0.09227715814455068,
+   "kin_teacher_on_test": 0.07181652742973109
+  },
+  "kinpid": {
+   "test_bestepoch": 0.265000498753219,
+   "kin_teacher_on_test": 0.20268597655231335
+  },
+  "full": {
+   "test_bestepoch": 0.4509230208282159,
+   "kin_teacher_on_test": 0.3815526952840893
+  }
+ },
+ "final_train_loss_ep29_s1": {
+  "kin": 0.09241,
+  "kinpid": 0.18736,
+  "full": 0.33775,
+  "baseline_CE": 0.63732
+ }
+}

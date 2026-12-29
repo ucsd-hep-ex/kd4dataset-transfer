@@ -1,0 +1,28 @@
+{
+ "join_key": [
+  "jet_pt",
+  "jet_eta",
+  "jet_phi",
+  "jet_energy",
+  "jet_sdmass",
+  "jet_tau1"
+ ],
+ "res": {
+  "t_full": {
+   "sorted_keys_equal": true,
+   "key_match": true,
+   "label_match": true,
+   "unique_keys": 5000000,
+   "block_contiguous": false,
+   "acc_after": 86.04646
+  },
+  "t_kinpid": {
+   "sorted_keys_equal": true,
+   "key_match": true,
+   "label_match": true,
+   "unique_keys": 5000000,
+   "block_contiguous": false,
+   "acc_after": 79.1096
+  }
+ }
+}

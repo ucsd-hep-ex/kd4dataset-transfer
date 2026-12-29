@@ -334,7 +334,8 @@ What this does and does not show:
   is unpredictable from kinematics and acts as noise.
 - Both teachers were trained on 100M jets that include the student's 1M. So `kd1m-tkin` measures how well soft
   labels carry a 100M-jet kinematics-only model into a student that sees 1M jets; it is not a claim about
-  features. `kd1m-t1m` showed that about half of the full-teacher gain needs the teacher's larger training set.
+  features. With a full teacher trained on the student's own 1M jets (`kd1m-t1m`, one teacher checkpoint) the gain was about
+  half as large; that comparison changes the teacher's data and its checkpoint together.
 - Not tested: other temperatures or weights for either teacher at 1M (the full teacher's best setting may
   differ), more student data (at 10M the kin teacher's own ceiling, 74.55%, is close to the baseline), and
   transfer to other datasets, which is the project's actual target.
@@ -430,8 +431,8 @@ strict load of 235 tensors and `teacher_acc` 86.1% to 86.2% at step 500.
 - S' (amendment 8's rule for S): 5 of 5 positive, mean +0.547 pp. Met: the gain is more than label smoothing
   at 0.1.
 - Descriptive, public against retired full teacher at the same seeds: +0.065, +0.011, +0.049, +0.133, -0.025 pp,
-  mean +0.046 pp (4 of 5 positive). The two full-feature teachers behave alike; the earlier conclusions do
-  not depend on which one was used.
+  mean +0.046 pp (4 of 5 positive). The two full-feature teachers gave gains within 0.05 pp of each other on average here; no equivalence rule was
+  set.
 - Public teachers at 1M, gain over the baseline: kin (7 features) +2.423 pp, 13 features +1.268 pp, full (17
   features) +0.586 pp. The order is the reverse of the teachers' own accuracy (74.5%, 79.1%, 86.0%).
 - Limits as before: one checkpoint per teacher type, 100M-jet teachers against a 1M-jet student, one untuned
@@ -464,9 +465,81 @@ tensors, `Teacher features: kin idx=[0, 1, 2, 3, 4, 15, 16]` and `teacher_acc` 7
   the student's own architecture, inputs and data, 10.8 pp less accurate than the 1M full-feature teacher, and
   it still gives the larger gain (+0.510 pp against +0.272 pp).
 - Read with the public-teacher results: at matched teacher data (E) and with public 100M-jet teachers (G, H),
-  the extra input features of the teacher lower the student's gain under this recipe. The size depends on the
-  teacher's data: -0.24 pp at 1M, -1.84 pp at 100M.
+  the teachers with more input features gave the smaller gain under this recipe (`dw=0.9, T=1`, one checkpoint per
+  teacher type). The difference was -0.24 pp with teachers trained on 1M jets and -1.84 pp with teachers trained
+  on 100M; these runs do not separate the features from other differences between the checkpoints.
 - Limits: one teacher checkpoint per type; the kin teacher is seed 1 of the baseline, the full teacher a
   separate seed-1 run; one untuned KD setting; `kd1m-t1m` ran on 3090/A10/4090 cards and `kd1m-tk1m` on A100s.
 
 Correction to progress notes given in chat on 2026-12-28: the 1M runs train for 30 epochs, not 50.
+
+## 2026-12-29: why do teachers with more input features give smaller gains? (exploratory, no preregistered rule)
+
+Four lines of evidence: a code and design review by Codex, a literature search, an analysis of the saved
+predictions (`results/investigation/mechanism_results/`), and a representation analysis over training
+(`scripts/alignment.py`, `results/alignment_1m.json`, figure `results/alignment_1m.png`). Nothing here was
+preregistered, and none of it is an intervention: it narrows the explanations, it does not prove one.
+
+Most likely explanation: to a student that sees only kinematics, the part of a richer teacher's output that
+depends on particle ID and track displacement is unpredictable. It acts like label noise on the soft targets,
+and at 1M jets the student cannot average it out.
+
+- No implementation defect found (Codex): feature selection, standardisation, masks, strict loading, eval-mode
+  teacher and loss direction check out. Left as confounds: the teacher runs under bf16 autocast, GPU type
+  differs between arms, and the best epoch is chosen on a validation slice that changes per epoch.
+- The teachers are equally well calibrated on the 5M test jets (expected calibration error 0.57%, 0.60%, 0.57%
+  for kin, 13-feature, full), so miscalibration does not explain the ordering.
+- Unpredictable part of each target given the kin teacher's scores (cross-fitted, k-means bins): 0 nats for the
+  kin teacher by construction, 0.146 for the 13-feature teacher, 0.345 for the full teacher, 0.72 for hard labels.
+  The bin averages of the full and kin teachers agree to about 1% total variation. So the richer targets are
+  right on average and noisier jet by jet, in the order of the observed gains (kin > 13-feature > full > labels).
+  The kin teacher is a proxy for "what kinematics can tell", so these are upper bounds.
+- Overfitting follows the same order. Train minus validation accuracy at the end of training (seed 1): baseline
+  6.4 pp, full-teacher student 4.7 pp, 13-feature 2.8 pp, kin 0.7 pp.
+- The student distilled from the kin teacher ends closer to the full teacher than the student distilled from the
+  full teacher itself: KL(full teacher || student) 0.361 against 0.413 on the 5M test jets (seed 1).
+- Literature: the same pattern is reported outside jet physics when the teacher has privileged inputs (Xue et
+  al., ICLR 2023, arXiv:2206.06487; Yang et al., NeurIPS 2022, arXiv:2209.08754; Ortiz-Jimenez et al., ICML 2023,
+  arXiv:2303.01806), and Menon et al. (arXiv:2005.10419) describe distillation as variance reduction of the
+  targets. Jet-tagging KD papers that report gains use teachers with the student's inputs; the search found no
+  jet-tagging paper with a teacher that sees more features (a null search, some sources read as abstracts only).
+- Against other explanations: a student capacity limit (the kin-taught student reaches 73.9%, so the student can
+  do better than it does under the full teacher); temperature alone (matching the full teacher's entropy to the
+  kin teacher's needs T=1.68, removes about 25% of the unpredictable part and biases the targets, calibration
+  error 9.6%). A per-class trade-off could not be separated: the full-taught student has the higher loss in every
+  class, most in Hcc, Hqql and Hbb.
+
+Representation analysis (4 arms, seeds 1 and 2, epochs 0 to 29, 60,000 test jets from `test_20M/*_110.root`,
+all models in eval mode on the same jets; accuracies on these jets differ slightly from the 5M numbers):
+
+- Alignment tracks accuracy and little else. Over all arm, seed and epoch points, a quadratic in the student's
+  accuracy explains 92% to 99.7% of the variation of every output and class-token measure against every teacher
+  (top-1 agreement 99.3% to 99.7%, KL 98%, class-residual CKA 93% to 95%). A student distilled from the full
+  teacher is no closer to the full teacher than its accuracy predicts (mean departure from the curve -0.001
+  CKA after epoch 15). The kin-taught student is slightly closer to the kin teacher than its accuracy predicts
+  (+0.015 CKA, +0.034 shared neighbours).
+- Hence, from epoch 2 on, the kin-taught student is the closest of the four to every teacher, the full teacher
+  included, by output KL and by class-token class-residual CKA. Class-token class-residual CKA against the full teacher, epoch 11 / epoch 29: baseline 0.403 /
+  0.363, full-taught 0.413 / 0.399, 13-feature-taught 0.413 / 0.426, kin-taught 0.443 / 0.456. KL(full teacher ||
+  student): 0.434 / 0.480, 0.419 / 0.443, 0.402 / 0.409, 0.383 / 0.364.
+- The arms separate late. Up to about epoch 11 they are close; afterwards the baseline and the full-taught
+  student drift away from every teacher while the kin-taught student keeps converging. Note that reported
+  accuracies use weaver's best epoch, not epoch 29.
+- Two seeds of the same arm (one pair per arm): kin-taught students end almost identical (class-residual CKA
+  0.951, KL between them 0.015), 13-feature 0.872, full-taught 0.815, baseline 0.743 (KL 0.150). Seed-to-seed
+  variation is in the order expected if richer targets are noisier.
+- The part of the full teacher's class token that a linear map from the kin teacher does not predict (27% of its
+  variance; this also contains non-linear functions of kinematics and differences between two trainings) is
+  barely predictable from any student: R2 0.059 baseline, 0.066 full-taught, 0.075 13-feature-taught, 0.090
+  kin-taught at epoch 29. Distilling from the full teacher does not move the student towards that part.
+- Not usable: the linear probes for particle-ID counts and displacement (the full teacher, which sees those
+  inputs, scores lower on several than the kinematics-only students, so the probes do not measure access to
+  them), and the cosine between label and KD gradients (0.7 to 0.99 for every arm and teacher, moving by 0.1 to
+  0.25 between neighbouring epochs with the few batches used).
+
+What would test the explanation (not run; needs a prereg amendment first): the full teacher at T=2 and T=4 and
+at `dw=0.5`; a 50:50 mixture of kin and full teacher targets; hard-argmax targets from the full teacher; and a
+kinematics-only "assistant" trained on the full teacher's soft labels at 100M jets and then used as the teacher.
+The 10M and 100M teacher comparisons (amendments 11 and 12) test the prediction that the gap between teachers
+shrinks as the student gets more data. Before any of these, two no-training checks: fp32 against bf16 teacher
+outputs, and the teacher on the trimmed view the student sees.

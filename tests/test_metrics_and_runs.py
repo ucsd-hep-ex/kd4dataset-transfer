@@ -446,6 +446,18 @@ def test_resume_restores_the_learning_rate_of_an_uninterrupted_run(tmp_path):
     open('%s_epoch-0_state.pt' % prefix, 'wb').write(b'partial')
     with pytest.raises(SystemExit, match='none can be resumed'):
         resume.last_complete_epoch(prefix, n_epochs, log)
+    # a validation line from before an epoch was trained again does not count for the new files
+    for n in (0, 1):
+        torch.save({}, '%s_epoch-%d_state.pt' % (prefix, n))
+    open(log, 'w').write('\n'.join(lines[:2] + ['INFO: Epoch #1 training']) + '\n')
+    assert resume.last_complete_epoch(prefix, n_epochs, log)[0] == 0
+    # a validated first epoch that cannot be read is an error too
+    for f in os.listdir(tmp_path):
+        if '_epoch-' in f and '_epoch-0_' not in f:
+            os.remove(tmp_path / f)
+    open('%s_epoch-0_state.pt' % prefix, 'wb').write(b'partial')
+    with pytest.raises(SystemExit, match='none can be resumed'):
+        resume.last_complete_epoch(prefix, n_epochs, log)
     # nothing saved, or only a first epoch without validation: start over
     for f in os.listdir(tmp_path):
         if '_epoch-' in f and '_epoch-0_' not in f:

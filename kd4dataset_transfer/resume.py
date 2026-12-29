@@ -4,9 +4,10 @@
         prints the epoch number; prints nothing if the run has to start over (nothing saved yet, or only an
         unvalidated first epoch); exits with an error if epochs were saved but none can be resumed from
 
-An epoch counts as complete when its model and optimizer files load and the log has its validation line: weaver
-0.5.5 saves the files before validating and copies the best model before writing that line, and `--load-epoch N`
-skips epoch N entirely, validation included.
+An epoch counts as complete when its model and optimizer files load and the log has its validation line after the
+last time that epoch's training started (an epoch can be trained again by a later attempt): weaver 0.5.5 saves the
+files before validating and copies the best model before writing that line, and `--load-epoch N` skips epoch N
+entirely, validation included.
 
 weaver saves `<prefix>_epoch-N_optimizer.pt` after the scheduler has stepped, so the saved learning rate is already
 the one of epoch N+1; `--load-epoch N` then builds the scheduler with last_epoch=N, which steps once more. In the
@@ -40,11 +41,14 @@ def last_complete_epoch(prefix, num_epochs, log):
     if not saved:
         return None
     text = open(log, errors='replace').read() if os.path.exists(log) else ''
-    validated = {int(n) for n in re.findall(r'Epoch #(\d+): Current validation metric', text)}
+
+    def validated(n):       # the validation line of epoch n, after the last start of its training
+        return 'Epoch #%d: Current validation metric' % n in text[text.rfind('Epoch #%d training' % n) + 1:]
+
     problems = []
     for n in reversed(saved):
         files = ['%s_epoch-%d_%s.pt' % (prefix, n, kind) for kind in ('state', 'optimizer')]
-        if n >= num_epochs or n not in validated or not all(os.path.exists(f) for f in files):
+        if n >= num_epochs or not validated(n) or not all(os.path.exists(f) for f in files):
             problems.append('epoch %d: not validated or a file is missing' % n)
             continue
         try:                                     # a file cut off by the interruption does not load
@@ -53,7 +57,7 @@ def last_complete_epoch(prefix, num_epochs, log):
             problems.append('epoch %d: %s: %s' % (n, type(e).__name__, e))
             continue
         return n, files[1], opt
-    if saved == [0]:                             # only a first epoch that was not validated: nothing to lose
+    if saved == [0] and not validated(0):        # only a first epoch that was not validated: nothing to lose
         return None
     raise SystemExit('resume.py: epochs %s are saved under %s but none can be resumed from:\n  %s'
                      % (saved, prefix, '\n  '.join(problems)))

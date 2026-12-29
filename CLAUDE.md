@@ -51,6 +51,11 @@ Distillation for Dataset Transfer".
   (amendment 12): `base100m-dw0-s1` and `kd100m-{tkin,tkinpid,tfullpub}-dw0.9-t1-s1`, about 2 days each, 80Gi,
   jobs resume after their last validated epoch (`kd4dataset_transfer/resume.py`). Submit them only after
   `smoke-100m-s1` has passed, as A100s free up; report the number of resumes with each result.
+- 2026-12-29: exploratory investigation of why teachers with more input features give smaller gains
+  (`results/findings.md`, last section; `scripts/alignment.py`, `results/alignment_1m.json`,
+  `results/investigation/`). Best-supported explanation: the part of a richer teacher's output that kinematics
+  cannot predict acts as noise on the targets. Student-teacher alignment mostly tracks student accuracy. Proposed
+  tests (full teacher at T=2, T=4, `dw=0.5`; mixed targets) are not launched and need a prereg amendment.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 
 ## Layout

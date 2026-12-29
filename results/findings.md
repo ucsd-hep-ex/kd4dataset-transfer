@@ -512,17 +512,23 @@ and at 1M jets the student cannot average it out.
 Representation analysis (4 arms, seeds 1 and 2, epochs 0 to 29, 60,000 test jets from `test_20M/*_110.root`,
 all models in eval mode on the same jets; accuracies on these jets differ slightly from the 5M numbers):
 
-- Alignment tracks accuracy and little else. Over all arm, seed and epoch points, a quadratic in the student's
-  accuracy explains 92% to 99.7% of the variation of every output and class-token measure against every teacher
-  (top-1 agreement 99.3% to 99.7%, KL 98%, class-residual CKA 93% to 95%). A student distilled from the full
-  teacher is no closer to the full teacher than its accuracy predicts (mean departure from the curve -0.001
-  CKA after epoch 15). The kin-taught student is slightly closer to the kin teacher than its accuracy predicts
-  (+0.015 CKA, +0.034 shared neighbours).
+- Alignment mostly tracks accuracy (`results/investigation/alignment_vs_accuracy.txt`). Over all arm, seed and
+  epoch points, a quadratic in the student's accuracy fits five measures against each teacher with R2 0.993 to
+  0.997 for top-1 agreement, 0.976 to 0.980 for output KL, and 0.918 to 0.949 for the class-token class-residual
+  CKA, ridge R2 and shared neighbours. A student distilled from the full teacher is no closer to the full
+  teacher than its accuracy predicts (mean departure from the curve -0.001 CKA from epoch 15 on). The kin-taught
+  student is slightly closer to the kin teacher than its accuracy predicts (+0.015 CKA, +0.034 shared
+  neighbours).
+- What accuracy does not explain is the same against all three teachers and looks like overfitting, not
+  alignment with a particular teacher. From epoch 15 on, KL to the full teacher departs from the accuracy curve
+  by +0.017 (baseline), +0.008 (full-taught), +0.001 (13-feature-taught), -0.007 (kin-taught), the order of the
+  train minus validation gaps above (6.4, 4.7, 2.8, 0.7 pp).
 - Hence, from epoch 2 on, the kin-taught student is the closest of the four to every teacher, the full teacher
   included, by output KL and by class-token class-residual CKA. Class-token class-residual CKA against the full teacher, epoch 11 / epoch 29: baseline 0.403 /
   0.363, full-taught 0.413 / 0.399, 13-feature-taught 0.413 / 0.426, kin-taught 0.443 / 0.456. KL(full teacher ||
   student): 0.434 / 0.480, 0.419 / 0.443, 0.402 / 0.409, 0.383 / 0.364.
-- The arms separate late. Up to about epoch 11 they are close; afterwards the baseline and the full-taught
+- The order of the arms is set by epoch 2 and the spread about doubles after epoch 11 (class-residual CKA against
+  the kin teacher, best minus worst arm: 0.088 at epoch 11, 0.190 at epoch 29): the baseline and the full-taught
   student drift away from every teacher while the kin-taught student keeps converging. Note that reported
   accuracies use weaver's best epoch, not epoch 29.
 - Two seeds of the same arm (one pair per arm): kin-taught students end almost identical (class-residual CKA

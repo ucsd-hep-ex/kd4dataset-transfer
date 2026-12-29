@@ -304,3 +304,15 @@ summary in `results/pilot_cpu/report.txt`.
 
 Consequence for the plan: the first gate of the GPU plan is met, so `kd1m` is worth its GPU hours after
 `smoke` and `sanity`.
+
+## 2026-12-29: decisions made under "Go ahead. Don't wait on me for decisions"
+
+- Built `scripts/alignment.py` and ran it locally on the 1M runs (4 arms, seeds 1 and 2, 10 epochs, 60,000 test
+  jets). Codex reviewed it twice; its four findings were fixed before the final run.
+- Reported the alignment analysis as exploratory: it mostly tracks student accuracy; the probes and the gradient
+  cosine are not used.
+- Softened three sentences in `results/findings.md` that Codex flagged as causal.
+- Mechanism analysis tables are in `results/investigation/mechanism_results/`; its scripts were not reviewed by
+  Codex and are kept outside the repository, in the owner's outputs folder.
+- Not launched: the follow-up runs (full teacher at T=2, T=4, `dw=0.5`; mixed targets; hard-argmax targets).
+  They need a prereg amendment and a Codex read first.

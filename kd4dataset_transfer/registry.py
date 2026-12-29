@@ -134,6 +134,18 @@ for _g, (_ckpt, _feat, _note) in TEACHER_GRID.items():
                      options=(('distill_weight', 0.9), ('temp', 1), ('seed', _s), ('teacher_ckpt', _ckpt),
                               ('teacher_features', _feat))))
 
+# --- KD setting screen at 1M jets, matched for two teachers (prereg amendment 13, 2026-12-29) -----------------
+# does the teacher ordering of amendment 9 (kin better than full at dw=0.9, T=1) hold at other KD settings?
+# the kd1m-tkin and kd1m-tfullpub commands at three more settings, seeds 1 to 3, paired with the kd1m baselines
+for _g, _file, _feat in (('kd1m-tkin-hp', 'ParT_kin.pt', 'kin'), ('kd1m-tfullpub-hp', 'ParT_full.pt', 'full')):
+    for _dw, _t in ((0.9, 2), (0.9, 4), (0.5, 1)):
+        for _s in (1, 2, 3):
+            register(Run('%s-dw%g-t%d-s%d' % (_g[:-3], _dw, _t, _s), _g,
+                         'ParT student on 1M jets, KD from the public %s, setting screen' % _file,
+                         test_glob=TEST_5M, num_epochs=30, samples_per_epoch=1_024_000, **TRAIN_1M_SPLIT,
+                         options=(('distill_weight', _dw), ('temp', _t), ('seed', _s),
+                                  ('teacher_ckpt', MODELS + '/' + _file), ('teacher_features', _feat))))
+
 # --- kd10m-tfullpub (prereg amendment 10, owner 2026-12-27): the kd10m comparison with the public full teacher ---
 # same setting as kd10m-confirm (dw=0.9, T=1), seeds 1 to 3, paired with sanity-dw0-s1, base10m-dw0-s2 and -s3
 for _s in (1, 2, 3):

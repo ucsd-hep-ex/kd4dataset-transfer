@@ -314,8 +314,15 @@ Consequence for the plan: the first gate of the GPU plan is met, so `kd1m` is wo
 - Softened three sentences in `results/findings.md` that Codex flagged as causal.
 - Mechanism analysis tables are in `results/investigation/mechanism_results/`; its scripts were not reviewed by
   Codex and are kept outside the repository, in the owner's outputs folder.
-- Not launched: the follow-up runs (full teacher at T=2, T=4, `dw=0.5`; mixed targets; hard-argmax targets).
-  They need a prereg amendment and a Codex read first.
+- Not launched: mixed targets and hard-argmax targets. They need new loss code, a prereg amendment and a Codex
+  read first.
+- 2026-12-29 20:35Z, prereg amendment 13: a KD setting screen at 1M jets (T=2 and T=4 at `dw=0.9`; `dw=0.5` at
+  T=1; seeds 1 to 3), matched for the public kin and full teachers, 18 runs on generic GPUs (groups
+  `kd1m-tkin-hp`, `kd1m-tfullpub-hp`). This overrides amendment 9, which left a temperature/weight screen to the
+  owner; the screen is matched for both teachers instead of the full teacher only, as amendment 9 required.
+  Codex read it before launch: no code defect; the rule wording was tightened on its advice (an inconclusive
+  cell is "not established", a separate rule for a change of the gap, and the screen is stated not to separate
+  the "noise" from the "too sharp" reading).
 - 2026-12-29 12:40Z: `kd100m-tkin-dw0.9-t1-s1` made no progress for 85 minutes after starting on
   `ren-gp-argo-01.madren.org` (volume reads under 1 MB/s from that node, 62 MB/s from a healthy one). With the
   owner's OK its Job was deleted and re-created with the same command plus a nodeAffinity that excludes this

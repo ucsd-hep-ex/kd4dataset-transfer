@@ -17,7 +17,8 @@ Metrics, student S against teacher T on n jets (rows of X and Y, centred):
   r2_s2t, r2_t2s   held-out variance of T explained by a ridge fit on S, and the reverse
   kin_unexp_share  held-out error of a ridge fit of T on the kin teacher, as a share of T's variance (can exceed
                    1). What is left holds the extra inputs' contribution, but also non-linear functions of the
-                   kinematics and the difference between two independently trained networks: an upper bound
+                   kinematics and the difference between two independently trained networks, so it is not a
+                   measure of the extra inputs alone
   r2_s2t_unexp     r2_s2t for that left-over part of T (residuals are out of sample for every jet)
   agree, kl        top-1 agreement and mean KL(T || S) of the outputs
   grad_cos_*       cosine between the gradients of the label loss and of the KD loss on the student's weights

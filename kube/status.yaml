@@ -1,0 +1,83 @@
+# Status page: https://kd4dt-vol.nrp-nautilus.io/zz-kd4dt/status/
+# A CronJob runs scripts/status_page.py every 5 minutes with a read-only service account (get/list Jobs, pods
+# and resource quotas in this namespace) and writes zz-kd4dt/status/index.html on the volume, which the volume's
+# file browser serves. Run rows come from app=zz-kd4dt only; pods of other projects are read for one thing,
+# their A100 requests, shown as counts per name prefix.
+#
+# Deploy / update (re-run the first two lines whenever the script or the registry changes):
+#   uv run python scripts/status_page.py export --out /tmp/runs.json
+#   kubectl create configmap zz-kd4dt-status-script --from-file=status_page.py=scripts/status_page.py \
+#     --from-file=runs.json=/tmp/runs.json --dry-run=client -o yaml | kubectl apply -f -
+#   kubectl apply -f kube/status.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: zz-kd4dt-status
+  labels: {app: zz-kd4dt-status}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: zz-kd4dt-status-read
+  labels: {app: zz-kd4dt-status}
+rules:
+- apiGroups: ["batch"]
+  resources: ["jobs"]
+  verbs: ["get", "list"]
+- apiGroups: [""]
+  resources: ["pods", "resourcequotas"]
+  verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: zz-kd4dt-status-read
+  labels: {app: zz-kd4dt-status}
+subjects:
+- kind: ServiceAccount
+  name: zz-kd4dt-status
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: zz-kd4dt-status-read
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: zz-kd4dt-status
+  labels: {app: zz-kd4dt-status}
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 240
+      ttlSecondsAfterFinished: 600
+      template:
+        metadata:
+          labels: {app: zz-kd4dt-status}
+        spec:
+          restartPolicy: Never
+          serviceAccountName: zz-kd4dt-status
+          containers:
+          - name: status
+            image: python:3.12-slim
+            command: ["python", "/app/status_page.py", "render", "--source", "incluster", "--volume", "/kd4dt-vol",
+                      "--runs", "/app/runs.json"]
+            resources:
+              requests: {cpu: 100m, memory: 256Mi}
+              limits: {cpu: 120m, memory: 307Mi}
+            volumeMounts:
+            - {name: vol, mountPath: /kd4dt-vol}
+            - {name: script, mountPath: /app}
+            - {name: names, mountPath: /names}
+          volumes:
+          - name: vol
+            persistentVolumeClaim: {claimName: kd4dt-vol}
+          - name: script
+            configMap: {name: zz-kd4dt-status-script}
+          - name: names
+            configMap: {name: zz-c2v-status-names, optional: true}

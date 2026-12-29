@@ -413,11 +413,13 @@ def test_resume_restores_the_learning_rate_of_an_uninterrupted_run(tmp_path):
         return opt, torch.optim.lr_scheduler.MultiStepLR(opt, milestones=milestones, gamma=gamma, last_epoch=last_epoch)
 
     opt, sched = setup()
-    ref, prefix = [], str(tmp_path / 'net')
+    ref, prefix, log = [], str(tmp_path / 'net'), str(tmp_path / 'train.log')
     for epoch in range(n_epochs):
         ref.append(opt.param_groups[0]['lr'])
         assert ref[-1] == pytest.approx(start * resume.lr_factor(epoch, n_epochs), rel=1e-9)
         opt.step(); sched.step()
+        with open(log, 'a') as f:
+            f.write('INFO: Epoch #%d: Current validation metric: 0.5 (best: 0.5)\n' % epoch)
         torch.save({}, '%s_epoch-%d_state.pt' % (prefix, epoch))
         torch.save(opt.state_dict(), '%s_epoch-%d_optimizer.pt' % (prefix, epoch))
     assert ref[-1] == pytest.approx(start * 0.01, rel=1e-9) and ref[34] == start > ref[35]
@@ -426,14 +428,32 @@ def test_resume_restores_the_learning_rate_of_an_uninterrupted_run(tmp_path):
         if n < n_epochs - 1:
             os.remove('%s_epoch-%d_state.pt' % (prefix, n + 1))
         for _ in range(2):                         # a second call (second interruption at the same epoch) is harmless
-            found = resume.last_complete_epoch(prefix, n_epochs)
+            found = resume.last_complete_epoch(prefix, n_epochs, log)
             assert found[0] == n
-            resume.main(prefix, n_epochs)
+            resume.main(prefix, n_epochs, log)
         opt, _ = setup(n, torch.load('%s_epoch-%d_optimizer.pt' % (prefix, n)))
         if n + 1 < n_epochs:
             assert opt.param_groups[0]['lr'] == pytest.approx(ref[n + 1], rel=1e-9), n
-    os.remove('%s_epoch-0_state.pt' % prefix)
-    assert resume.last_complete_epoch(prefix, n_epochs) is None
+    # an epoch saved but not validated is trained again
+    lines = open(log).read().splitlines()
+    for n in (1, 2):
+        torch.save({}, '%s_epoch-%d_state.pt' % (prefix, n))
+    open(log, 'w').write('\n'.join(lines[:2]) + '\n')
+    assert resume.last_complete_epoch(prefix, n_epochs, log)[0] == 1
+    # a cut-off file falls back to the epoch before; saved epochs of which none is usable are an error, not a restart
+    open('%s_epoch-1_state.pt' % prefix, 'wb').write(b'partial')
+    assert resume.last_complete_epoch(prefix, n_epochs, log)[0] == 0
+    open('%s_epoch-0_state.pt' % prefix, 'wb').write(b'partial')
+    with pytest.raises(SystemExit, match='none can be resumed'):
+        resume.last_complete_epoch(prefix, n_epochs, log)
+    # nothing saved, or only a first epoch without validation: start over
+    for f in os.listdir(tmp_path):
+        if '_epoch-' in f and '_epoch-0_' not in f:
+            os.remove(tmp_path / f)
+    torch.save({}, '%s_epoch-0_state.pt' % prefix)
+    open(log, 'w').write('')
+    assert resume.last_complete_epoch(prefix, n_epochs, log) is None
+    assert resume.last_complete_epoch(str(tmp_path / 'other'), n_epochs, log) is None
 
 
 def test_100m_runs_are_one_command_with_four_targets():

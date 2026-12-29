@@ -132,15 +132,24 @@ def test_job_script_resumes_after_the_last_saved_epoch(site):
     for f in os.listdir(ref + '/code'):
         if os.path.isfile(os.path.join(ref, 'code', f)):
             shutil.copy(os.path.join(ref, 'code', f), out + '/code')
-    for n in (0, 1, 2):
+    for n in (0, 1, 2, 3):
         for kind in ('state', 'optimizer'):
             shutil.copy('%s/net_epoch-%d_%s.pt' % (ref, n, kind), out)
-    with open(out + '/net_epoch-3_state.pt', 'wb') as f:               # epoch 3 was cut off while being written
+    # interrupted after epoch 3 was saved and before it was validated: the log ends there and the best-model copy
+    # was cut off. Epoch 3 must be trained again, not skipped.
+    ref_log = open(ref + '/train.log').read()
+    with open(out + '/train.log', 'w') as f:
+        f.write(ref_log[:ref_log.index('Epoch #3 validating')])
+    with open(out + '/net_best_epoch_state.pt', 'wb') as f:
         f.write(b'partial')
+    with open(out + '/code/marker', 'w') as f:                         # a resumed attempt keeps its code copy
+        f.write('x')
     job(cut)
+    assert os.path.exists(out + '/code/marker') and not os.path.exists(out + '/metrics.json.tmp')
     log = open(out + '/train.log').read()
     assert '--load-epoch 2' in open(out + '/resumes.log').read() and 'Resume training from epoch 2' in log
-    assert 'Epoch #3 training' in log and 'Epoch #2 training' not in log
+    assert log.count('Epoch #3 training') == 2 and log.count('Epoch #2 training') == 1
+    assert log.count('Epoch #3: Current validation metric') == 1
     assert lr(out, 3) == pytest.approx(lr(ref, 3), rel=1e-9)
     assert json.load(open(out + '/metrics.json'))['n'] == 15000
 

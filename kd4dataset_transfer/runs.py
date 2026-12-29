@@ -170,20 +170,24 @@ EOF
 python "$OUT/code/metrics.py" "$OUT"/pred*.root{metrics_args} --json "$OUT/metrics.json" | tee -a "$OUT/train.log"
 '''
 
-# for runs with `resume`: continue after the last complete epoch instead of starting over (see resume.py); every
-# attempt adds a line to resumes.log. After a resume weaver's "best epoch" is the best of the epochs trained
-# since, so compare it with the validation metrics in train.log before using the run.
+# for runs with `resume`: continue after the last complete (validated) epoch instead of starting over (see
+# resume.py for what a resume does not restore). If saved epochs exist and none is usable the job fails instead of
+# starting over. A resumed attempt keeps the code copy it started with. Every attempt that gets as far as training
+# adds a line to resumes.log. After a resume weaver's "best epoch" is the best of the epochs trained since, so
+# compare it with the validation metrics in train.log before using the run. metrics.json appears only complete.
 JOB_SCRIPT_RESUME = r'''set -euo pipefail
 OUT={out}
 if [ -f "$OUT/metrics.json" ]; then echo "run {id} already finished"; exit 0; fi
 LOAD=""
 if [ -f "$OUT/code/resume.py" ]; then
-  N=$(python "$OUT/code/resume.py" "$OUT/net" {num_epochs})
+  N=$(python "$OUT/code/resume.py" "$OUT/net" {num_epochs} "$OUT/train.log")
   if [ -n "$N" ]; then LOAD="--load-epoch $N"; fi
 fi
-if [ -z "$LOAD" ] && [ -d "$OUT" ]; then mv "$OUT" "$OUT.interrupted-$(date +%s)"; fi
-mkdir -p "$OUT/code"
-for f in {code_src}/*; do if [ -f "$f" ]; then cp -L "$f" "$OUT/code/"; fi; done
+if [ -z "$LOAD" ]; then
+  if [ -d "$OUT" ]; then mv "$OUT" "$OUT.interrupted-$(date +%s)"; fi
+  mkdir -p "$OUT/code"
+  for f in {code_src}/*; do if [ -f "$f" ]; then cp -L "$f" "$OUT/code/"; fi; done
+fi
 {setup}
 echo "$(date -u +%FT%TZ) attempt on $(hostname): ${{LOAD:-from scratch}}" | tee -a "$OUT/resumes.log" "$OUT/train.log"
 python -c "import torch, sys; print('python', sys.version.split()[0], 'torch', torch.__version__, 'cuda', torch.cuda.is_available())" | tee -a "$OUT/train.log"
@@ -191,7 +195,8 @@ cat > "$OUT/run_meta.json" <<'EOF'
 {meta}
 EOF
 {cmd} $LOAD 2>&1 | tee -a "$OUT/train.log"
-python "$OUT/code/metrics.py" "$OUT"/pred*.root{metrics_args} --json "$OUT/metrics.json" | tee -a "$OUT/train.log"
+python "$OUT/code/metrics.py" "$OUT"/pred*.root{metrics_args} --json "$OUT/metrics.json.tmp" | tee -a "$OUT/train.log"
+mv "$OUT/metrics.json.tmp" "$OUT/metrics.json"
 '''
 
 # 'a40' was dropped 2026-12-25: no Nautilus node offers `nvidia.com/a40` (A40 nodes expose only `nvidia.com/pgpu`)

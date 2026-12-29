@@ -15,12 +15,15 @@ Metrics, student S against teacher T on n jets (rows of X and Y, centred):
                    (the measure Ding, Denain and Steinhardt 2021 found most reliable)
   knn, knn_class   mean fraction of shared 10 nearest neighbours (cosine); `_class` among jets of the same class
   r2_s2t, r2_t2s   held-out variance of T explained by a ridge fit on S, and the reverse
-  r2_s2t_priv      the same for the part of T that a ridge fit on the kin teacher cannot explain (the part of T
-                   that needs inputs the student lacks, as far as a linear map can tell)
+  kin_unexp_share  held-out error of a ridge fit of T on the kin teacher, as a share of T's variance (can exceed
+                   1). What is left holds the extra inputs' contribution, but also non-linear functions of the
+                   kinematics and the difference between two independently trained networks: an upper bound
+  r2_s2t_unexp     r2_s2t for that left-over part of T (residuals are out of sample for every jet)
   agree, kl        top-1 agreement and mean KL(T || S) of the outputs
   grad_cos_*       cosine between the gradients of the label loss and of the KD loss on the student's weights
   probe_*          held-out R2 of a ridge probe from the class token to jet-level summaries of the inputs the
-                   student does not see (particle ID and track displacement)
+                   student does not see (particle ID counts; track displacement as the network gets it,
+                   tanh(d0) and tanh(dz), not in physical units)
 None of these is "higher is better" by itself; read them against the controls in `run` (two baseline seeds,
 the no-KD baseline against each teacher, teacher against teacher)."""
 import argparse
@@ -40,8 +43,8 @@ TEACHERS = {'kin': ('ParT_kin.pt', KIN), 'kinpid': ('ParT_kinpid.pt', KINPID), '
 ARMS = {'base': 'kd1m-dw0-t1-s%d-a100', 'kd_kin': 'kd1m-tkin-dw0.9-t1-s%d', 'kd_kinpid': 'kd1m-tkinpid-dw0.9-t1-s%d',
         'kd_full': 'kd1m-tfullpub-dw0.9-t1-s%d'}
 DEPTHS = ('particles', 'cls', 'logits')
-PRIV = ('n_lepton', 'n_charged_hadron', 'n_neutral_hadron', 'n_photon', 'mean_abs_d0', 'max_abs_d0', 'mean_abs_dz',
-        'frac_displaced')
+PRIV = ('n_lepton', 'n_charged_hadron', 'n_neutral_hadron', 'n_photon', 'mean_abs_tanh_d0', 'max_abs_tanh_d0',
+        'mean_abs_tanh_dz', 'frac_abs_tanh_d0_above_0.1')
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -89,13 +92,32 @@ def ridge_r2(x, y, half, rel_lambda=1e-3):
     """Variance of y explained on the jets after `half` by a ridge fit of y on x from the jets before it. Also
     returns the held-out prediction and residual, both centred with the training means."""
     x, y = x.double(), y.double()
-    mx, my = x[:half].mean(0), y[:half].mean(0)
-    xa, ya, xb, yb = x[:half] - mx, y[:half] - my, x[half:] - mx, y[half:] - my
+    w, mx, my = ridge_fit(x[:half], y[:half], rel_lambda)
+    yb = y[half:] - my
+    res = yb - (x[half:] - mx) @ w
+    return 1 - (res ** 2).sum().item() / (yb ** 2).sum().item(), w, (mx, my)
+
+
+def ridge_fit(x, y, rel_lambda=1e-3):
+    mx, my = x.mean(0), y.mean(0)
+    xa, ya = x - mx, y - my
     gram = xa.T @ xa
     lam = rel_lambda * gram.diagonal().mean()
-    w = torch.linalg.solve(gram + lam * torch.eye(x.shape[1], dtype=x.dtype, device=x.device), xa.T @ ya)
-    res = yb - xb @ w
-    return 1 - (res ** 2).sum().item() / (yb ** 2).sum().item(), w, (mx, my)
+    return torch.linalg.solve(gram + lam * torch.eye(x.shape[1], dtype=x.dtype, device=x.device), xa.T @ ya), mx, my
+
+
+def unexplained(x, y, half):
+    """(y centred, the part of it a ridge fit on x does not predict), out of sample for every jet: the jets
+    before `half` in two folds, each predicted from the other, and the jets after it from all jets before it.
+    An in-sample residual before `half` would be smaller than the held-out one after it."""
+    x, y = x.double(), y.double()
+    q, n = half // 2, len(x)
+    yc, res = torch.empty_like(y), torch.empty_like(y)
+    for fit, out in ((slice(q, half), slice(0, q)), (slice(0, q), slice(q, half)), (slice(0, half), slice(half, n))):
+        w, mx, my = ridge_fit(x[fit], y[fit])
+        yc[out] = y[out] - my
+        res[out] = yc[out] - (x[out] - mx) @ w
+    return yc, res
 
 
 def compare(s, t, labels, sub, half, kin_t=None):
@@ -104,11 +126,10 @@ def compare(s, t, labels, sub, half, kin_t=None):
            'proc': procrustes(s, t), 'proc_res': procrustes(centre(s, labels), centre(t, labels)),
            'knn': mutual_knn(s[sub], t[sub]), 'knn_class': mutual_knn(s[sub], t[sub], groups=labels[sub]),
            'r2_s2t': ridge_r2(s, t, half)[0], 'r2_t2s': ridge_r2(t, s, half)[0]}
-    if kin_t is not None:           # the part of T not linearly predictable from the kin teacher, on all jets
-        _, w, (mk, mt) = ridge_r2(kin_t, t, half)
-        priv = (t.double() - mt) - (kin_t.double() - mk) @ w
-        out['priv_share'] = (priv[half:] ** 2).sum().item() / ((t.double() - mt)[half:] ** 2).sum().item()
-        out['r2_s2t_priv'] = ridge_r2(s, priv, half)[0]
+    if kin_t is not None:           # the part of T a ridge fit on the kin teacher does not predict
+        tc, rest = unexplained(kin_t, t, half)
+        out['kin_unexp_share'] = (rest[half:] ** 2).sum().item() / (tc[half:] ** 2).sum().item()
+        out['r2_s2t_unexp'] = ridge_r2(s, rest, half)[0]
     return out
 
 

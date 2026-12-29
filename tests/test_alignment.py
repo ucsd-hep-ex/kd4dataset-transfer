@@ -60,10 +60,10 @@ def test_compare_separates_the_part_of_the_teacher_the_kin_teacher_cannot_explai
     labels, sub = torch.arange(4000) % 4, torch.arange(500)
     teacher = torch.cat([shared, private], 1)                      # half of the teacher needs private inputs
     blind = compare = al.compare(shared @ torch.randn(6, 6, generator=g), teacher, labels, sub, 2000, kin_t=shared)
-    assert blind['priv_share'] == pytest.approx(0.5, abs=0.05) and blind['r2_s2t'] == pytest.approx(0.5, abs=0.05)
-    assert abs(blind['r2_s2t_priv']) < 0.02                        # a student of the shared part reaches none of it
+    assert blind['kin_unexp_share'] == pytest.approx(0.5, abs=0.05) and blind['r2_s2t'] == pytest.approx(0.5, abs=0.05)
+    assert abs(blind['r2_s2t_unexp']) < 0.02                        # a student of the shared part reaches none of it
     seer = al.compare(torch.cat([shared, private[:, :3]], 1), teacher, labels, sub, 2000, kin_t=shared)
-    assert seer['r2_s2t_priv'] == pytest.approx(0.5, abs=0.05)     # half of the private part
+    assert seer['r2_s2t_unexp'] == pytest.approx(0.5, abs=0.05)     # half of the private part
     assert set(compare) >= {'cka', 'cka_res', 'proc', 'proc_res', 'knn', 'knn_class', 'r2_s2t', 'r2_t2s'}
 
 
@@ -73,6 +73,16 @@ def test_output_fidelity():
     assert same['agree'] == 1 and same['kl'] == pytest.approx(0, abs=1e-12) and same['acc'] == pytest.approx(2 / 3)
     other = al.output_fidelity(logits.roll(1, 1), logits, torch.tensor([0, 1, 1]))
     assert other['agree'] == 0 and other['kl'] > 0.5
+
+
+def test_unexplained_part_is_out_of_sample_for_every_jet():
+    g = torch.Generator().manual_seed(4)
+    x, y = torch.randn(2000, 100, generator=g), torch.randn(2000, 5, generator=g)   # x says nothing about y
+    yc, rest = al.unexplained(x, y, 1000)
+    var = lambda z: (z ** 2).mean().item()                                          # noqa: E731
+    assert var(rest[:1000]) >= var(yc[:1000])       # an in-sample residual would be about 10% smaller than y
+    assert var(rest[1000:]) >= var(yc[1000:])
+    assert al.unexplained(x, x[:, :5] * 2 + 1, 1000)[1].abs().max() < 0.05          # all of it explained
 
 
 def test_privileged_targets():
@@ -86,7 +96,8 @@ def test_privileged_targets():
     f[0, 13] = torch.tensor([0.2, 0.0, 0.0, 0.7])
     got = dict(zip(al.PRIV, al.privileged_targets(f, mask)[0].tolist()))
     assert got == pytest.approx({'n_lepton': 1, 'n_charged_hadron': 1, 'n_neutral_hadron': 0, 'n_photon': 1,
-                                 'mean_abs_d0': 0.225, 'max_abs_d0': 0.4, 'mean_abs_dz': 0.1, 'frac_displaced': 0.5})
+                                 'mean_abs_tanh_d0': 0.225, 'max_abs_tanh_d0': 0.4, 'mean_abs_tanh_dz': 0.1,
+                                 'frac_abs_tanh_d0_above_0.1': 0.5})
 
 
 def test_forward_depths_gives_the_logits_of_forward_and_grad_cosines_are_bounded():
@@ -101,6 +112,11 @@ def test_forward_depths_gives_the_logits_of_forward_and_grad_cosines_are_bounded
     pooled, cls, logits = al.forward_depths(model, feats, vec, mask.bool())
     assert torch.allclose(logits, model(None, feats, vec, mask.bool()), atol=1e-5)
     assert pooled.shape == cls.shape == (n, 128) and logits.shape == (n, 10)
+    tokens, padding = model.mod._forward_encoder(feats[:, al.KIN], v=vec, mask=mask.bool())
+    assert tokens.shape[:2] == (n, p) and padding.any()             # batch first, and some jets are padded
+    by_hand = torch.stack([tokens[i, :int(mask[i].sum())].mean(0) for i in range(n)])
+    assert torch.allclose(pooled, by_hand, atol=1e-5)               # mean over the real particles only
+    assert not torch.allclose(pooled, tokens.mean(1), atol=1e-3)
     jets = {'features': feats, 'vectors': vec, 'mask': mask, 'labels': torch.randint(0, 10, (n,))}
     onehot = torch.nn.functional.one_hot(jets['labels'], 10).float() * 20
     cos = al.grad_cosines(model, {'labels': onehot, 'anti': -onehot}, jets, 'cpu', n_batches=2, batch=12)

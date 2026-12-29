@@ -151,6 +151,26 @@ for _g, _file, _feat in (('kd10m-tkin', 'ParT_kin.pt', 'kin'), ('kd10m-tkinpid',
                      options=(('distill_weight', 0.9), ('temp', 1), ('seed', _s), ('teacher_ckpt', MODELS + '/' + _file),
                               ('teacher_features', _feat))))
 
+# --- 100M jets (prereg amendment 12, owner 2026-12-28): the teacher comparison on the full training set --------
+# all 1,000 training files with the schedule of upstream train_JetClass.sh (50 epochs of 10.24M jets, validation on
+# 1.28M), which is 10 times the samples of the 10M runs; one seed first. A run lasts about 2 days, so an
+# interrupted job resumes after its last saved epoch.
+FULL_100M = dict(train_glob='*.root', test_glob=TEST_5M, num_epochs=50, samples_per_epoch=10_240_000,
+                 samples_per_epoch_val=1_280_000, resume=True, memory_gi=80)
+register(Run('base100m-dw0-s1', 'base100m', 'kd_part.py, distill_weight=0, 100M jets',
+             options=(('distill_weight', 0), ('temp', 2), ('seed', 1)), **FULL_100M))
+for _g, _file, _feat in (('kd100m-tkin', 'ParT_kin.pt', 'kin'), ('kd100m-tkinpid', 'ParT_kinpid.pt', 'kinpid'),
+                         ('kd100m-tfullpub', 'ParT_full.pt', 'full')):
+    register(Run('%s-dw0.9-t1-s1' % _g, _g, 'KD, 100M jets, public %s as teacher' % _file,
+                 options=(('distill_weight', 0.9), ('temp', 1), ('seed', 1), ('teacher_ckpt', MODELS + '/' + _file),
+                          ('teacher_features', _feat)), **FULL_100M))
+# smoke-100m: the 100M data path, memory request and resume, 3 short epochs
+register(Run('smoke-100m-s1', 'smoke', '100M data path, 80Gi and resume: 3 short epochs',
+             options=(('distill_weight', 0.9), ('temp', 1), ('seed', 1), ('teacher_ckpt', MODELS + '/ParT_kin.pt'),
+                      ('teacher_features', 'kin')),
+             **{**FULL_100M, 'test_glob': '*_100.root', 'num_epochs': 3, 'samples_per_epoch': 200 * 512,
+                'samples_per_epoch_val': 100 * 512}))
+
 # --- TopLandscape fine-tuning path (prereg amendment 9: path and smoke test only, no comparison yet) ------------
 # the ParT-FineTune recipe of upstream train_TopLandscape.sh; the pretrained backbone is loaded strictly by
 # networks/finetune_part.py instead of weaver's --load-model-weights

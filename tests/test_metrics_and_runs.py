@@ -395,3 +395,60 @@ def test_kd10m_teacher_grid_differs_from_kd10m_tfullpub_only_in_the_teacher():
             assert len(cmd) == len(ref_cmd)
             diff = [(a, b) for a, b in zip(cmd, ref_cmd) if a.replace(r.id, 'ID') != b.replace(ref.id, 'ID')]
             assert diff == [(ckpt, "'%s/ParT_full.pt'" % registry.MODELS), ("'%s'" % feat, "'full'")]
+
+
+def test_resume_restores_the_learning_rate_of_an_uninterrupted_run(tmp_path):
+    """resume.py followed by weaver's scheduler construction (MultiStepLR with last_epoch = the loaded epoch) gives
+    the same rate as never stopping, at every epoch; without the repair the decay phase is one step too low."""
+    import torch
+    from kd4dataset_transfer import resume
+    n_epochs, start = 50, 1e-3
+    num_decay = max(1, int(n_epochs * 0.3))
+    milestones, gamma = list(range(n_epochs - num_decay, n_epochs)), 0.01 ** (1.0 / num_decay)
+
+    def setup(last_epoch=-1, state=None):
+        opt = torch.optim.RAdam([torch.nn.Parameter(torch.zeros(1))], lr=start)
+        if state:
+            opt.load_state_dict(state)
+        return opt, torch.optim.lr_scheduler.MultiStepLR(opt, milestones=milestones, gamma=gamma, last_epoch=last_epoch)
+
+    opt, sched = setup()
+    ref, prefix = [], str(tmp_path / 'net')
+    for epoch in range(n_epochs):
+        ref.append(opt.param_groups[0]['lr'])
+        assert ref[-1] == pytest.approx(start * resume.lr_factor(epoch, n_epochs), rel=1e-9)
+        opt.step(); sched.step()
+        torch.save({}, '%s_epoch-%d_state.pt' % (prefix, epoch))
+        torch.save(opt.state_dict(), '%s_epoch-%d_optimizer.pt' % (prefix, epoch))
+    assert ref[-1] == pytest.approx(start * 0.01, rel=1e-9) and ref[34] == start > ref[35]
+
+    for n in range(n_epochs - 1, -1, -1):          # from the last epoch back, removing the later files
+        if n < n_epochs - 1:
+            os.remove('%s_epoch-%d_state.pt' % (prefix, n + 1))
+        for _ in range(2):                         # a second call (second interruption at the same epoch) is harmless
+            found = resume.last_complete_epoch(prefix, n_epochs)
+            assert found[0] == n
+            resume.main(prefix, n_epochs)
+        opt, _ = setup(n, torch.load('%s_epoch-%d_optimizer.pt' % (prefix, n)))
+        if n + 1 < n_epochs:
+            assert opt.param_groups[0]['lr'] == pytest.approx(ref[n + 1], rel=1e-9), n
+    os.remove('%s_epoch-0_state.pt' % prefix)
+    assert resume.last_complete_epoch(prefix, n_epochs) is None
+
+
+def test_100m_runs_are_one_command_with_four_targets():
+    base = runs.RUNS['base100m-dw0-s1']
+    ref = runs.weaver_command(base, runs.NRP)
+    assert "train_100M/*.root" in ' '.join(ref) and '--num-epochs 50' in ' '.join(ref)
+    assert base.samples_per_epoch * base.num_epochs == 10 * 2_560_000 * 20 == 512_000_000   # upstream train_JetClass.sh
+    for group, file in (('kd100m-tkin', 'ParT_kin.pt'), ('kd100m-tkinpid', 'ParT_kinpid.pt'), ('kd100m-tfullpub', 'ParT_full.pt')):
+        r = runs.RUNS[group + '-dw0.9-t1-s1']
+        assert runs.baseline_of(r).id == base.id and r.resume and not r.needs_teacher and not r.extra
+        cmd = runs.weaver_command(r, runs.NRP)
+        assert cmd[cmd.index('teacher_ckpt') + 1] == "'%s/%s'" % (registry.MODELS, file)
+        tail = lambda c, i: [x.replace(i, 'ID') for x in c[c.index('--model-prefix'):]]  # noqa: E731
+        assert tail(cmd, r.id) == tail(ref, base.id)
+        job = runs.manifest(r)[1]['spec']['template']['spec']['containers'][0]
+        assert job['resources']['requests']['memory'] == '80Gi' and '--load-epoch' in job['args'][0]
+    old = runs.manifest(runs.RUNS['kd10m-tkin-dw0.9-t1-s1'])[1]['spec']['template']['spec']['containers'][0]
+    assert old['resources']['requests']['memory'] == '32Gi' and 'load-epoch' not in old['args'][0]

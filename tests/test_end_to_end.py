@@ -104,3 +104,45 @@ def test_job_script(site):
     third = subprocess.run(['bash', '-c', failing], capture_output=True, text=True, env=env)
     assert third.returncode != 0 and not os.path.exists(out + '/metrics.json')
     assert [d for d in os.listdir(site.out_root) if d.startswith('jobscript.interrupted-')]
+
+
+def test_job_script_resumes_after_the_last_saved_epoch(site):
+    """An interrupted resumable job continues after its last complete epoch with the learning rates of an
+    uninterrupted run. With 4 epochs the decay starts at epoch 3, the case weaver's own resume gets wrong."""
+    import torch
+    four = dict(TINY, num_epochs=4)
+    env = dict(os.environ, PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ['PATH'])
+
+    def job(run):
+        proc = subprocess.run(['bash', '-c', runs.job_script(run, site, code_src=site.code_dir, setup='true')],
+                              capture_output=True, text=True, env=env)
+        assert proc.returncode == 0, (proc.stdout + proc.stderr)[-3000:]
+        return run.out_dir(site)
+
+    def lr(out, epoch):
+        return [g['lr'] for g in torch.load('%s/net_epoch-%d_optimizer.pt' % (out, epoch), map_location='cpu')['param_groups']]
+
+    ref = job(runs.Run('resume-ref', 'e2e', options=(('student_arch', 'pfn'), ('seed', 1)), resume=True, **four))
+    assert open(ref + '/resumes.log').read().count('from scratch') == 1
+    assert lr(ref, 3)[0] < lr(ref, 1)[0] == four['start_lr']          # the decay happened
+
+    cut = runs.Run('resume-cut', 'e2e', options=(('student_arch', 'pfn'), ('seed', 1)), resume=True, **four)
+    out = cut.out_dir(site)
+    os.makedirs(out + '/code')
+    for f in os.listdir(ref + '/code'):
+        if os.path.isfile(os.path.join(ref, 'code', f)):
+            shutil.copy(os.path.join(ref, 'code', f), out + '/code')
+    for n in (0, 1, 2):
+        for kind in ('state', 'optimizer'):
+            shutil.copy('%s/net_epoch-%d_%s.pt' % (ref, n, kind), out)
+    with open(out + '/net_epoch-3_state.pt', 'wb') as f:               # epoch 3 was cut off while being written
+        f.write(b'partial')
+    job(cut)
+    log = open(out + '/train.log').read()
+    assert '--load-epoch 2' in open(out + '/resumes.log').read() and 'Resume training from epoch 2' in log
+    assert 'Epoch #3 training' in log and 'Epoch #2 training' not in log
+    assert lr(out, 3) == pytest.approx(lr(ref, 3), rel=1e-9)
+    assert json.load(open(out + '/metrics.json'))['n'] == 15000
+
+    plain = runs.job_script(runs.Run('plain', 'e2e', options=(('seed', 1),), **TINY), site)
+    assert 'resume' not in plain and 'interrupted' in plain             # other runs keep the old script

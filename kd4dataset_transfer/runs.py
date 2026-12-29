@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CODE_FILES = ['networks/kd_part.py', 'networks/example_ParticleTransformer.py', 'configs/data/JetClass_full.yaml', 'configs/data/JetClass_kin.yaml',
               'kd4dataset_transfer/metrics.py', 'networks/finetune_part.py', 'networks/example_ParticleTransformer_finetune.py',
-              'configs/data/top_kin.yaml']
+              'configs/data/top_kin.yaml', 'kd4dataset_transfer/resume.py']
 
 
 @dataclass(frozen=True)
@@ -68,6 +68,8 @@ class Run:
     extra: tuple = ()                   # extra weaver arguments
     train_dir: str = ''                 # '' = data_dir/train_100M; otherwise a directory under site.derived_dir
     copy_of: str = ''                   # same run under another id (other GPU type); the first copy to start counts
+    resume: bool = False                # an interrupted job continues after its last saved epoch (runs of days)
+    memory_gi: int = 32                 # 32Gi is sized for up to 10M jets
     dataset: str = 'jetclass'           # 'top' = TopLandscape fine-tuning, loaded as in upstream train_TopLandscape.sh
 
     def out_dir(self, site):
@@ -168,6 +170,30 @@ EOF
 python "$OUT/code/metrics.py" "$OUT"/pred*.root{metrics_args} --json "$OUT/metrics.json" | tee -a "$OUT/train.log"
 '''
 
+# for runs with `resume`: continue after the last complete epoch instead of starting over (see resume.py); every
+# attempt adds a line to resumes.log. After a resume weaver's "best epoch" is the best of the epochs trained
+# since, so compare it with the validation metrics in train.log before using the run.
+JOB_SCRIPT_RESUME = r'''set -euo pipefail
+OUT={out}
+if [ -f "$OUT/metrics.json" ]; then echo "run {id} already finished"; exit 0; fi
+LOAD=""
+if [ -f "$OUT/code/resume.py" ]; then
+  N=$(python "$OUT/code/resume.py" "$OUT/net" {num_epochs})
+  if [ -n "$N" ]; then LOAD="--load-epoch $N"; fi
+fi
+if [ -z "$LOAD" ] && [ -d "$OUT" ]; then mv "$OUT" "$OUT.interrupted-$(date +%s)"; fi
+mkdir -p "$OUT/code"
+for f in {code_src}/*; do if [ -f "$f" ]; then cp -L "$f" "$OUT/code/"; fi; done
+{setup}
+echo "$(date -u +%FT%TZ) attempt on $(hostname): ${{LOAD:-from scratch}}" | tee -a "$OUT/resumes.log" "$OUT/train.log"
+python -c "import torch, sys; print('python', sys.version.split()[0], 'torch', torch.__version__, 'cuda', torch.cuda.is_available())" | tee -a "$OUT/train.log"
+cat > "$OUT/run_meta.json" <<'EOF'
+{meta}
+EOF
+{cmd} $LOAD 2>&1 | tee -a "$OUT/train.log"
+python "$OUT/code/metrics.py" "$OUT"/pred*.root{metrics_args} --json "$OUT/metrics.json" | tee -a "$OUT/train.log"
+'''
+
 # 'a40' was dropped 2026-12-25: no Nautilus node offers `nvidia.com/a40` (A40 nodes expose only `nvidia.com/pgpu`)
 GPU_RESOURCES = {'a100': 'nvidia.com/a100', 'rtxa6000': 'nvidia.com/rtxa6000', 'gpu': 'nvidia.com/gpu',
                  'l40': 'nvidia.com/gpu'}
@@ -197,16 +223,19 @@ def job_script(run, site=NRP, code_src='/code-ro', setup=SETUP):
     job_site = dataclasses.replace(site, code_dir=run.out_dir(site) + '/code')
     argv = weaver_command(run, job_site)
     meta = json.dumps({'id': run.id, 'group': run.group, 'code': digest, 'command': argv}, indent=1)
-    return JOB_SCRIPT.format(out=run.out_dir(site), id=run.id, meta=meta, cmd=shlex.join(argv), code_src=code_src,
-                             setup=setup, metrics_args=' --task top' if run.dataset == 'top' else '')
+    fields = dict(out=run.out_dir(site), id=run.id, meta=meta, cmd=shlex.join(argv), code_src=code_src, setup=setup,
+                  metrics_args=' --task top' if run.dataset == 'top' else '')
+    if run.resume:
+        return JOB_SCRIPT_RESUME.format(num_epochs=run.num_epochs, **fields)
+    return JOB_SCRIPT.format(**fields)
 
 
 def manifest(run, site=NRP, gpu='a100', image=IMAGE,
-             pvc='kd4dt-vol', cpus=8, memory_gi=32):
+             pvc='kd4dt-vol', cpus=8):
     """ConfigMap with the code plus the Job that runs it, as a list of Kubernetes objects."""
     files, digest = code_bundle()
     script = job_script(run, site)
-    res = {'cpu': str(cpus), 'memory': '%dGi' % memory_gi, 'ephemeral-storage': '20Gi', GPU_RESOURCES[gpu]: 1}
+    res = {'cpu': str(cpus), 'memory': '%dGi' % run.memory_gi, 'ephemeral-storage': '20Gi', GPU_RESOURCES[gpu]: 1}
     cm_name = 'zz-kd4dt-code-%s' % digest
     job_name = 'zz-kd4dt-%s' % run.id.lower().replace('_', '-').replace('.', 'p')
     configmap = {'apiVersion': 'v1', 'kind': 'ConfigMap', 'metadata': {'name': cm_name, 'labels': {'app': 'zz-kd4dt'}},

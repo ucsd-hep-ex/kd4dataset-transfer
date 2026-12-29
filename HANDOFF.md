@@ -323,6 +323,10 @@ Consequence for the plan: the first gate of the GPU plan is met, so `kd1m` is wo
   Codex read it before launch: no code defect; the rule wording was tightened on its advice (an inconclusive
   cell is "not established", a separate rule for a change of the gap, and the screen is stated not to separate
   the "noise" from the "too sharp" reading).
+  All 18 submitted at 20:55Z after `scripts/check.sh` passed. Their code ConfigMap is `b583ea94fa`; the
+  reference cells ran with `00b2eb18e0`. `kd_part.py` is byte-identical in both (sha256 6b69845f..., checked
+  against the copies in the reference runs' `code/` folders); the hash differs through files these runs do not
+  execute differently (fine-tuning and resume code added since).
 - 2026-12-29 12:40Z: `kd100m-tkin-dw0.9-t1-s1` made no progress for 85 minutes after starting on
   `ren-gp-argo-01.madren.org` (volume reads under 1 MB/s from that node, 62 MB/s from a healthy one). With the
   owner's OK its Job was deleted and re-created with the same command plus a nodeAffinity that excludes this

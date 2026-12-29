@@ -55,7 +55,11 @@ Distillation for Dataset Transfer".
   (`results/findings.md`, last section; `scripts/alignment.py`, `results/alignment_1m.json`,
   `results/investigation/`). Best-supported explanation: the part of a richer teacher's output that kinematics
   cannot predict acts as noise on the targets. Student-teacher alignment mostly tracks student accuracy. Proposed
-  tests (full teacher at T=2, T=4, `dw=0.5`; mixed targets) are not launched and need a prereg amendment.
+  tests with mixed or hard-argmax targets are not launched and need new loss code and a prereg amendment.
+- 2026-12-29 20:55Z: prereg amendment 13, decided under "Don't wait on me for decisions": a KD setting screen at
+  1M jets matched for the public kin and full teachers (T=2, T=4 at `dw=0.9`; `dw=0.5` at T=1; seeds 1 to 3;
+  groups `kd1m-tkin-hp`, `kd1m-tfullpub-hp`). All 18 runs submitted on generic GPUs. Read them only when all 18
+  have metrics, per setting, with the rules of amendment 13 (not from the status page's pooled group line).
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 
 ## Layout

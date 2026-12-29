@@ -321,3 +321,7 @@ Consequence for the plan: the first gate of the GPU plan is met, so `kd1m` is wo
   owner's OK its Job was deleted and re-created with the same command plus a nodeAffinity that excludes this
   node; nothing had been saved. Owner also approved handling later stalls of this kind the same way without
   asking. The other pending A100 jobs do not have the exclusion.
+- 2026-12-29 16:40Z: `kd100m-tkinpid-dw0.9-t1-s1` started on the same slow node (`ren-gp-argo-01.madren.org`) at
+  15:34Z and stalled the same way (no step in 63 minutes, a 100 MB read did not finish in 90 s). Handled under
+  the owner's standing approval: Job deleted and re-created with the same command plus the node exclusion.
+  The two pending seed-1 10M jobs still lack the exclusion.

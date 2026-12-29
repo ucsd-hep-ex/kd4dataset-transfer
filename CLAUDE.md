@@ -45,8 +45,12 @@ Distillation for Dataset Transfer".
   rule of amendment 10 met by 0.019 pp. Public teachers at 1M, gain over baseline (5 of 5 each): kin +2.42 pp,
   13-feature +1.27 pp, full +0.59 pp; fewer-feature teacher better by both two-sided rules (G -1.16 pp, H -1.84 pp).
   The public and retired full teachers behave alike (+0.05 pp). Teachers matched at 1M jets (`kd1m-tk1m` against
-  `kd1m-t1m`): kin teacher better at 5 of 5, E mean -0.24 pp. All groups of amendments 9 and 10 are complete; no
-  run is training. What comes next is the owner's decision.
+  `kd1m-t1m`): kin teacher better at 5 of 5, E mean -0.24 pp.
+- 2026-12-29 (owner: "Run the 10M version of this, then 100M"): `kd10m-tkin` and `kd10m-tkinpid`, seeds 1 to 3,
+  submitted on A100s (amendment 11; the full arm is the finished `kd10m-tfullpub`). 100M, one seed first
+  (amendment 12): `base100m-dw0-s1` and `kd100m-{tkin,tkinpid,tfullpub}-dw0.9-t1-s1`, about 2 days each, 80Gi,
+  jobs resume after their last validated epoch (`kd4dataset_transfer/resume.py`). Submit them only after
+  `smoke-100m-s1` has passed, as A100s free up; report the number of resumes with each result.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 
 ## Layout

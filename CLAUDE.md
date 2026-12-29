@@ -138,6 +138,10 @@ uv run python tests/update_snapshot.py                        # after adding run
   `partkin_test5m.json`).
 - New outputs: `/kd4dt-vol/zz-kd4dt/runs/<run id>/` with `train.log`, `weaver.log`, `pred.root`,
   `metrics.json`, `run_meta.json` and a copy of the code that ran.
+- Status page: https://kd4dt-vol.nrp-nautilus.io/zz-kd4dt/status/ (runs in progress, A100 quota, paired results per
+  group), rewritten every 5 minutes by the CronJob `zz-kd4dt-status` (`scripts/status_page.py`, `kube/status.yaml`).
+  The page is public. After adding runs to the registry, re-run the two deploy lines at the top of
+  `kube/status.yaml`, or the new runs will not appear.
 - A manifest is a ConfigMap with the code plus a Job, so a launch does not depend on the repository being
   pushed. `--gpu` picks the resource: `a100`, `rtxa6000`, `gpu` (generic, restricted to those three card
   types) or `l40` (L40 and L40S, 48 GB). No node offers `nvidia.com/a40`, so there is no `a40` option.

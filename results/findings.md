@@ -547,5 +547,15 @@ What would test the explanation (not run; needs a prereg amendment first): the f
 at `dw=0.5`; a 50:50 mixture of kin and full teacher targets; hard-argmax targets from the full teacher; and a
 kinematics-only "assistant" trained on the full teacher's soft labels at 100M jets and then used as the teacher.
 The 10M and 100M teacher comparisons (amendments 11 and 12) test the prediction that the gap between teachers
-shrinks as the student gets more data. Before any of these, two no-training checks: fp32 against bf16 teacher
-outputs, and the teacher on the trimmed view the student sees.
+shrinks as the student gets more data.
+
+Two no-training checks, run on the same 60,000 jets (`results/investigation/no_training_checks.json`):
+
+- Precision: bf16 autocast changes a teacher's output by a mean KL of about 0.0001 nats (top-1 agreement 99.4% to
+  99.7%, accuracy within 0.03 pp), the same for all three teachers.
+- View: in training the teacher gets the stored jet (`networks/kd_part.py`, the call `teacher(points, features,
+  lorentz_vectors, mask)`) while the student's backbone permutes and trims particles. Permutation changes a
+  teacher's output by under 0.00001 nats; a training-style trim (emulated outside weaver, one draw, 4.3% of jets
+  lose particles) by 0.002 to 0.003 nats, nearly equal for the three teachers.
+- Both are at least ten times smaller than the 0.02 to 0.1 nats that separate the arms and do not differ by
+  teacher, so neither explains the ordering.

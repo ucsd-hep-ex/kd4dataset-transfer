@@ -559,3 +559,32 @@ Two no-training checks, run on the same 60,000 jets (`results/investigation/no_t
   lose particles) by 0.002 to 0.003 nats, nearly equal for the three teachers.
 - Both are at least ten times smaller than the 0.02 to 0.1 nats that separate the arms and do not differ by
   teacher, so neither explains the ordering.
+
+## 2026-12-29: the teacher comparison at 10M jets (prereg amendment 11)
+
+Source: `results/teachers10m.json` (`runs results kd10m-tkin kd10m-tkinpid kd10m-tfullpub`, read at 23:40Z when
+all six new runs had metrics). KD at `dw=0.9, T=1`, 10M training jets, 20 epochs, A100s, test accuracy on the 5M
+test jets. Baselines: `sanity-dw0-s1` 73.662%, `base10m-dw0-s2` 73.595%, `base10m-dw0-s3` 73.619%. Every run
+logged its teacher as loaded strictly; none of the six was interrupted (no `.interrupted-*` folder).
+
+| teacher (public) | seed 1 | seed 2 | seed 3 | gain over baseline, seeds 1 / 2 / 3 | mean gain | mean AUC gain |
+|---|---|---|---|---|---|---|
+| `ParT_kin.pt` (7 features) | 74.192% | 74.179% | 74.206% | +0.530 / +0.583 / +0.587 pp | +0.567 pp | +0.0016 |
+| `ParT_kinpid.pt` (13 features) | 74.000% | 73.983% | 74.007% | +0.338 / +0.387 / +0.387 pp | +0.371 pp | +0.0011 |
+| `ParT_full.pt` (17 features) | 73.863% | 73.826% | 73.844% | +0.201 / +0.231 / +0.225 pp | +0.219 pp | +0.0006 |
+
+Verdicts by the rules of amendment 11:
+- Gain of the kin arm: helps (3 of 3 positive, mean +0.567 pp). Gain of the 13-feature arm: helps (3 of 3, mean
+  +0.371 pp). The full arm was already read under amendment 10 (+0.219 pp, helps by 0.019 pp).
+- H10 (full minus kin): -0.329 / -0.353 / -0.362 pp, mean -0.348 pp: the teacher with more features is worse.
+- G10 (13-feature minus kin): -0.192 / -0.196 / -0.199 pp, mean -0.196 pp. All three negative, but the mean
+  misses the -0.2 pp threshold by 0.004 pp: no difference shown by the rule.
+- Descriptive: the order kin > 13-feature > full of the 1M result holds at every seed. Seeds 2 and 3 alone (seed
+  1 is not independent of the `kd10m` screen): gains +0.585, +0.387, +0.228 pp.
+
+Reading, with the limits written in the amendment:
+- The ordering found at 1M repeats at 10M, with all gains about four times smaller (1M: +2.42, +1.27, +0.59 pp).
+  The spread between seeds is small next to the differences between teachers (at most 0.06 pp within an arm).
+- The kin-taught student reaches 74.19%, 0.35 pp below its teacher (74.547%); the baseline is 0.92 pp below it.
+- One checkpoint per teacher, one KD setting not retuned per teacher, three seeds. The kin and 13-feature
+  teachers saw all 100M training jets, so their gain mixes "more data behind the targets" with "soft targets".

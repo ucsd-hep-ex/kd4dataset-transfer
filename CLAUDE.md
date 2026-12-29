@@ -60,6 +60,10 @@ Distillation for Dataset Transfer".
   1M jets matched for the public kin and full teachers (T=2, T=4 at `dw=0.9`; `dw=0.5` at T=1; seeds 1 to 3;
   groups `kd1m-tkin-hp`, `kd1m-tfullpub-hp`). All 18 runs submitted on generic GPUs. Read them only when all 18
   have metrics, per setting, with the rules of amendment 13 (not from the status page's pooled group line).
+- 2026-12-29 23:40Z: 10M teacher comparison read (amendment 11, `results/teachers10m.json`): gains kin +0.567 pp,
+  13-feature +0.371 pp, full +0.219 pp, each 3 of 3. Full minus kin -0.348 pp (more-feature teacher worse by the
+  rule); 13-feature minus kin -0.196 pp (3 of 3 negative, misses the -0.2 pp threshold: no difference shown).
+  Same order as at 1M at every seed.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 
 ## Layout

@@ -63,15 +63,38 @@ def build(tmp_path):
 def test_states_and_paired_gain_through_the_copy_that_counts(tmp_path):
     runs, cluster, rows = build(tmp_path)
     by = {r['id']: r for r in rows}
-    assert 'never' not in by                                           # no Job and no folder: not on the page
+    assert by['never']['state'] == 'not launched'                      # no Job and no folder
     assert {k: by[k]['state'] for k in ('kd-s1', 'kd-s2', 'kd-s3', 'dead', 'base-s1')} == \
         {'kd-s1': 'finished', 'kd-s2': 'running', 'kd-s3': 'pending', 'dead': 'failed', 'base-s1': 'stopped'}
     assert abs(by['kd-s1']['gain'] - 2.25) < 1e-9                       # 73.25% minus the copy's 71%
     assert by['base-s1']['superseded'] and by['kd-s2']['gain'] is None
     assert by['kd-s2']['epoch'] == 4 and by['kd-s2']['val'] == 0.74
     g = {x['group']: x for x in sp.groups(rows)}
-    assert (g['kd']['n_done'], g['kd']['n'], g['kd']['positive']) == (1, 5, 1)   # registered runs without results count
+    assert (g['kd']['n_done'], g['kd']['n'], g['kd']['positive']) == (1, 6, 1)   # registered runs without results count
     assert (g['base']['n_done'], g['base']['n']) == (2, 2)              # the copy is not a second run
+
+
+def test_copy_counts_when_the_original_was_never_launched_and_bad_files_do_not_stop_the_page(tmp_path):
+    runs = [run('b', 'base', counts='b-a100'), run('b-a100', 'base', copy_of='b', counts='b-a100'), run('k', 'kd', baseline='b'),
+            run('k2', 'kd', baseline='b', seed=2), run('k3', 'kd', baseline='b', seed=3)]
+    folder(tmp_path, 'b-a100', acc=0.70)
+    folder(tmp_path, 'k', acc=0.71)
+    for rid, bad in (('k2', '[]'), ('k3', '{"accuracy": "0.9"}')):
+        folder(tmp_path, rid)
+        (tmp_path / 'zz-kd4dt' / 'runs' / rid / 'metrics.json').write_text(bad)
+    rows = sp.collect(runs, {'jobs': [], 'pods': []}, tmp_path)
+    by = {r['id']: r for r in rows}
+    assert abs(by['k']['gain'] - 1.0) < 1e-9 and by['k2']['accuracy'] is None and by['k3']['accuracy'] is None
+    g = {x['group']: x for x in sp.groups(rows)}
+    assert (g['kd']['n_done'], g['kd']['n']) == (1, 3)
+    assert 'not a result yet' in sp.render(rows, None, NOW)
+
+
+def test_only_reason_codes_reach_the_page():
+    pod = {'status': {'containerStatuses': [{'state': {'waiting': {'reason': 'pull failed for registry.example/secret'}}}]}}
+    assert sp.pod_reason(pod) == 'waiting'
+    pod['status']['containerStatuses'][0]['state']['waiting']['reason'] = 'ImagePullBackOff'
+    assert sp.pod_reason(pod) == 'ImagePullBackOff'
 
 
 def test_page_flags_problems_and_shows_nothing_private(tmp_path):
@@ -80,7 +103,7 @@ def test_page_flags_problems_and_shows_nothing_private(tmp_path):
                                                          'used': {'requests.' + sp.A100: '3'}}}],
                                            cluster['pods'] + [{'metadata': {'name': 'other-job-1'}, 'status': {'phase': 'Running'},
                                                                'spec': {'containers': [{'resources': {'requests': {sp.A100: 2}}}]}}]),
-                     NOW, unlaunched=1)
+                     NOW)
     attn = text[text.index('Needs attention'):text.index('Runs in progress')]
     assert 'dead' in attn and 'stuck' in attn and 'has not changed for 90 min' in attn
     assert 'kd-s3' in attn and 'no free A100' in text                   # pending since 20:00 the day before

@@ -66,12 +66,13 @@ spec:
           - name: status
             image: python:3.12-slim
             command: ["python", "/app/status_page.py", "render", "--source", "incluster", "--volume", "/kd4dt-vol",
-                      "--runs", "/app/runs.json"]
+                      "--runs", "/app/runs.json", "--out", "/out/index.html"]
             resources:
               requests: {cpu: 100m, memory: 256Mi}
               limits: {cpu: 120m, memory: 307Mi}
             volumeMounts:
-            - {name: vol, mountPath: /kd4dt-vol}
+            - {name: vol, mountPath: /kd4dt-vol, readOnly: true}       # the page only reads the run folders
+            - {name: vol, mountPath: /out, subPath: zz-kd4dt/status}    # the one folder it writes
             - {name: script, mountPath: /app}
             - {name: names, mountPath: /names}
           volumes:

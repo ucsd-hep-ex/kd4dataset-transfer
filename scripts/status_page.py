@@ -95,9 +95,10 @@ def _ts(s):
     return dt.datetime.fromisoformat(s.replace('Z', '+00:00')) if s else None
 
 
-def _short(s, n=110):
-    s = ' '.join(str(s).split())
-    return s if len(s) <= n else s[:n - 1] + '…'
+def _code(s):
+    """A Kubernetes reason code (one CamelCase word such as ImagePullBackOff) or ''. Free text from the cluster
+    never reaches the page."""
+    return s if isinstance(s, str) and re.fullmatch(r'[A-Za-z]{1,40}', s) else ''
 
 
 def pod_reason(pod):
@@ -106,10 +107,10 @@ def pod_reason(pod):
     for c in st.get('containerStatuses', []) or []:
         w = (c.get('state') or {}).get('waiting')
         if w and w.get('reason') not in (None, 'ContainerCreating', 'PodInitializing'):
-            return _short(w['reason'])
+            return _code(w['reason']) or 'waiting'
         t = (c.get('state') or {}).get('terminated')
         if t and t.get('exitCode', 0) != 0:
-            return '%s (exit %s)' % (t.get('reason', 'Error'), t.get('exitCode'))
+            return '%s (exit %d)' % (_code(t.get('reason')) or 'Error', int(t.get('exitCode')))
     if st.get('phase') == 'Pending':
         for cond in st.get('conditions', []) or []:
             if cond.get('type') == 'PodScheduled' and cond.get('status') == 'False':
@@ -138,10 +139,10 @@ def job_state(job, pods):
         state = 'pending'
     reasons = sorted({r for r in (pod_reason(p) for p in mine) if r})
     if 'Failed' in conds:
-        reasons.insert(0, _short(conds['Failed'].get('reason', '')))
+        reasons.insert(0, _code(conds['Failed'].get('reason')))
     pending = [p['metadata']['creationTimestamp'] for p in mine if p.get('status', {}).get('phase') == 'Pending']
     running = [p.get('status', {}).get('startTime') for p in mine if p.get('status', {}).get('phase') == 'Running']
-    return {'state': state, 'reason': '; '.join(reasons[:2]), 'failed_pods': st.get('failed', 0) or 0,
+    return {'state': state, 'reason': '; '.join([r for r in reasons if r][:2]), 'failed_pods': st.get('failed', 0) or 0,
             'pending_since': min(pending) if pending else None,
             'start': min(filter(None, running), default=None) or st.get('startTime'), 'end': st.get('completionTime')}
 
@@ -179,6 +180,10 @@ def a100_summary(quotas, all_pods, names=None):
 # ---------------------------------------------------------------------------------------------------------------
 # volume
 # ---------------------------------------------------------------------------------------------------------------
+def _num(x):
+    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and x == x else None
+
+
 def _tail(path, n=2_000_000):
     with open(path, 'rb') as f:
         f.seek(0, 2)
@@ -194,9 +199,10 @@ def read_run(folder):
     if not out['exists']:
         return out
     try:
-        m = json.loads((folder / 'metrics.json').read_text())
-        out.update(accuracy=m.get('accuracy'), auc=m.get('auc'), n=m.get('n'),
-                   finished_at=(folder / 'metrics.json').stat().st_mtime)
+        m = json.loads(_tail(folder / 'metrics.json', 100_000))
+        if isinstance(m, dict) and _num(m.get('accuracy')) is not None:
+            out.update(accuracy=_num(m['accuracy']), auc=_num(m.get('auc')), n=_num(m.get('n')),
+                       finished_at=(folder / 'metrics.json').stat().st_mtime)
     except (OSError, ValueError):
         pass
     try:
@@ -215,7 +221,7 @@ def read_run(folder):
     except OSError:
         pass
     try:
-        out['attempts'] = sum(1 for line in (folder / 'resumes.log').read_text().splitlines() if line.strip())
+        out['attempts'] = sum(1 for line in _tail(folder / 'resumes.log', 100_000).splitlines() if line.strip())
     except OSError:
         pass
     return out
@@ -225,15 +231,19 @@ def read_run(folder):
 # putting it together
 # ---------------------------------------------------------------------------------------------------------------
 def collect(runs, cluster, volume):
-    """One row per registered run that has a Job or a folder."""
+    """One row per registered run; a run without a Job and without a folder has state 'not launched'."""
     jobs = {j['metadata']['name']: j for j in cluster['jobs']}
     rows = []
     for run in runs:
-        disk = read_run(Path(volume) / 'zz-kd4dt' / 'runs' / run['id'])
+        try:
+            disk = read_run(Path(volume) / 'zz-kd4dt' / 'runs' / run['id'])
+        except Exception as ex:  # noqa: BLE001  (one unreadable folder must not stop the page)
+            print('could not read %s: %s' % (run['id'], ex))
+            disk = read_run(Path('/nonexistent'))
         job = job_state(jobs[run['job']], cluster['pods']) if run['job'] in jobs else None
         if job is None and not disk['exists']:
-            continue
-        if disk['accuracy'] is not None:
+            state = 'not launched'
+        elif disk['accuracy'] is not None:
             state = 'finished'
         elif job is not None:
             state = job['state'] if job['state'] != 'finished' else 'no metrics'
@@ -347,13 +357,14 @@ def _pp(x):
     return '' if x is None else '%+.3f pp' % x
 
 
-def render(rows, a100, now, unlaunched=0):
+def render(rows, a100, now):
     e = html.escape
     live = [r for r in rows if r['state'] in ('running', 'pending', 'failed', 'no metrics', 'stopped')
             and not r['superseded']]
     order = {'failed': 0, 'no metrics': 1, 'running': 2, 'pending': 3, 'stopped': 4}
     live.sort(key=lambda r: (order[r['state']], r['id']))
     counts = {s: sum(1 for r in rows if r['state'] == s) for s in ('running', 'pending', 'failed', 'finished')}
+    unlaunched = sum(1 for r in rows if r['state'] == 'not launched')
 
     def link(r):
         return "<a class='mono' href='../runs/%s/'>%s</a>" % (e(r['id']), e(r['id']))
@@ -481,14 +492,13 @@ def main(argv=None):
     names = json.loads(Path(a.names).read_text()) if a.names and Path(a.names).is_file() else {}
     now = dt.datetime.now(dt.timezone.utc)
     rows = collect(runs, cluster, a.volume)
-    page = render(rows, a100_summary(cluster.get('quotas'), cluster.get('all_pods'), names), now,
-                  unlaunched=len(runs) - len(rows))
+    page = render(rows, a100_summary(cluster.get('quotas'), cluster.get('all_pods'), names), now)
     out = Path(a.out) if a.out else Path(a.volume) / 'zz-kd4dt' / 'status' / 'index.html'
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name('.%s.tmp' % out.name)
     tmp.write_text(page)
     os.replace(tmp, out)
-    print('wrote %s: %d runs shown, %d groups with results' % (out, len(rows), len(groups(rows))))
+    print('wrote %s: %d runs, %d groups with results' % (out, len(rows), len(groups(rows))))
 
 
 if __name__ == '__main__':

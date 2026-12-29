@@ -142,6 +142,15 @@ for _s in (1, 2, 3):
                  options=(('distill_weight', 0.9), ('temp', 1), ('seed', _s), ('teacher_ckpt', MODELS + '/ParT_full.pt'),
                           ('teacher_features', 'full'))))
 
+# --- teacher grid at 10M jets (prereg amendment 11, owner 2026-12-28): the 1M teacher comparison at 10M ---------
+# the kd10m-tfullpub command with the public kin or 13-feature teacher; kd10m-tfullpub is the full-feature arm
+for _g, _file, _feat in (('kd10m-tkin', 'ParT_kin.pt', 'kin'), ('kd10m-tkinpid', 'ParT_kinpid.pt', 'kinpid')):
+    for _s in (1, 2, 3):
+        register(Run('%s-dw0.9-t1-s%d' % (_g, _s), _g, 'KD, 10M jets, public %s as teacher' % _file,
+                     train_glob=TRAIN_10M, test_glob=TEST_5M,
+                     options=(('distill_weight', 0.9), ('temp', 1), ('seed', _s), ('teacher_ckpt', MODELS + '/' + _file),
+                              ('teacher_features', _feat))))
+
 # --- TopLandscape fine-tuning path (prereg amendment 9: path and smoke test only, no comparison yet) ------------
 # the ParT-FineTune recipe of upstream train_TopLandscape.sh; the pretrained backbone is loaded strictly by
 # networks/finetune_part.py instead of weaver's --load-model-weights

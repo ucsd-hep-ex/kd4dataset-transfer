@@ -382,3 +382,16 @@ def test_kd10m_with_the_public_teacher_differs_from_kd10m_confirm_only_in_the_te
         drop = ('--network-option', 'teacher_ckpt', 'teacher_features', "'full'", "'%s'" % ckpt, "'%s'" % runs.NRP.teacher_ckpt)
         cut = lambda c, i: [x.replace(i, 'ID') for x in c if x not in drop]  # noqa: E731
         assert cut(cmd, r.id) == cut(ref, ref_id[s])
+
+
+def test_kd10m_teacher_grid_differs_from_kd10m_tfullpub_only_in_the_teacher():
+    base = {1: 'sanity-dw0-s1', 2: 'base10m-dw0-s2', 3: 'base10m-dw0-s3'}
+    for group, file, feat in (('kd10m-tkin', 'ParT_kin.pt', 'kin'), ('kd10m-tkinpid', 'ParT_kinpid.pt', 'kinpid')):
+        ckpt = "'%s/%s'" % (registry.MODELS, file)
+        for s in (1, 2, 3):
+            r, ref = runs.RUNS['%s-dw0.9-t1-s%d' % (group, s)], runs.RUNS['kd10m-tfullpub-dw0.9-t1-s%d' % s]
+            assert runs.baseline_of(r).id == base[s] and not r.needs_teacher
+            cmd, ref_cmd = runs.weaver_command(r, runs.NRP), runs.weaver_command(ref, runs.NRP)
+            assert len(cmd) == len(ref_cmd)
+            diff = [(a, b) for a, b in zip(cmd, ref_cmd) if a.replace(r.id, 'ID') != b.replace(ref.id, 'ID')]
+            assert diff == [(ckpt, "'%s/ParT_full.pt'" % registry.MODELS), ("'%s'" % feat, "'full'")]

@@ -193,6 +193,11 @@ TOP_FINETUNE = dict(network='finetune_part.py', data_config='top_kin.yaml', data
 register(Run('smoke-top-ft-kin-s1', 'smoke', 'TopLandscape fine-tuning of the public ParT_kin.pt, 2 short epochs',
              options=(('pretrained', KIN_CKPT), ('seed', 1)),
              **{**TOP_FINETUNE, 'num_epochs': 2, 'samples_per_epoch': 100 * 512, 'samples_per_epoch_val': 50 * 512}))
+# the original waited 51 h for an L40/L40S; owner 2026-12-29: "submit on other gpu types". Same run under new ids
+# for the generic cards (3090, A10, 4090) and the RTX A6000; the first to start counts (record it in CHOSEN)
+for _suffix, _what in (('-gpu', '3090/A10/4090 copy'), ('-a6000', 'RTX A6000 copy')):
+    register(dataclasses.replace(RUNS['smoke-top-ft-kin-s1'], id='smoke-top-ft-kin-s1' + _suffix,
+                                 note=RUNS['smoke-top-ft-kin-s1'].note + ', ' + _what, copy_of='smoke-top-ft-kin-s1'))
 
 # which copy counts, from the watcher logs (prereg amendments 2 to 6). For the three kd1m entries the original had
 # run 5 to 7 epochs and been evicted before its copy started: see the note on amendments 3 and 4 in the prereg.
@@ -212,4 +217,4 @@ CHOSEN.update({
 })
 
 # originals whose copies are still racing (none started yet); move each to CHOSEN when one starts
-RACING = set()
+RACING = {'smoke-top-ft-kin-s1'}

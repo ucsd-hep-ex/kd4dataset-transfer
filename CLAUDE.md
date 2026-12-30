@@ -64,6 +64,9 @@ Distillation for Dataset Transfer".
   13-feature +0.371 pp, full +0.219 pp, each 3 of 3. Full minus kin -0.348 pp (more-feature teacher worse by the
   rule); 13-feature minus kin -0.196 pp (3 of 3 negative, misses the -0.2 pp threshold: no difference shown).
   Same order as at 1M at every seed.
+- 2026-12-30 03:05Z (owner: "submit on other gpu types"): `smoke-top-ft-kin-s1` waited 51 h for an L40, so copies
+  `-gpu` (3090/A10/4090) and `-a6000` are submitted. It is in `registry.RACING`; when one starts, record it in
+  `CHOSEN`, remove it from `RACING` and delete the unstarted jobs.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 
 ## Layout
@@ -79,6 +82,9 @@ Distillation for Dataset Transfer".
   is the upstream file, unchanged. Runs use `Run.dataset='top'`; metrics with `metrics.py --task top`.
 - `scripts/check.sh`: unit tests, an end-to-end weaver run and a bash run of the job script, all on
   synthetic data (about 4 minutes on 4 CPU cores).
+- `scripts/daily_report.py`: the daily page and the hourly `--check`. `scripts/report_figures.py`: its result tables
+  and figures, also written to `results/figures/` (svg, pdf, png, csv, tex) for a paper. Numbers of a comparison
+  appear only when the prereg allows it to be read (`HOLD` in that file); add new whole-set comparisons there.
 - `scripts/pilot_cached_kd.py`, `scripts/trim_root.py`: CPU pilot with cached teacher logits.
 - `results/prereg/`: decision rules written before runs. `results/`: findings and small result tables.
 - `kube/`: the 2024 pod and volume manifests (kept for reference).

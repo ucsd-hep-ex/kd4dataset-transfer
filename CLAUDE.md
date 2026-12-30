@@ -65,8 +65,9 @@ Distillation for Dataset Transfer".
   rule); 13-feature minus kin -0.196 pp (3 of 3 negative, misses the -0.2 pp threshold: no difference shown).
   Same order as at 1M at every seed.
 - 2026-12-30 03:05Z (owner: "submit on other gpu types"): `smoke-top-ft-kin-s1` waited 51 h for an L40, so copies
-  `-gpu` (3090/A10/4090) and `-a6000` are submitted. It is in `registry.RACING`; when one starts, record it in
-  `CHOSEN`, remove it from `RACING` and delete the unstarted jobs.
+  `-gpu` (3090/A10/4090) and `-a6000` were submitted. The A6000 copy ran and counts (`CHOSEN`); the two unstarted jobs
+  were deleted. Smoke passed: 233 backbone tensors loaded strictly, 2 short epochs, `metrics.json` written (86.89%
+  test accuracy after 102,400 training jets; not a result). The fine-tuning path now works end to end on the cluster.
 - Findings so far are in `results/findings.md` (numbers there come from logs, with the log named).
 
 ## Layout

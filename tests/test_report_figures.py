@@ -207,3 +207,22 @@ def test_report_survives_a_figure_failure(monkeypatch):
     monkeypatch.setattr(report_figures, 'FIGURES', (('gain_by_teacher', lambda data, theme: 1 / 0),))
     page = D.build(rows, {}, '', dt.datetime.now(dt.timezone.utc), 24)
     assert 'Figures not drawn' in page and '+2.423 pp' in page and '<h2>Finished and stopped runs</h2>' in page
+
+
+def test_a_baseline_is_exempt_from_a_hold_only_through_a_readable_cell():
+    m = {R.chosen('base10m-dw0-s2'): fake(0.736)}                # nothing else has finished
+    assert R.chosen('base10m-dw0-s2') in F.held_run_ids(F.cells(m))
+
+
+def test_run_tables_keep_readable_numbers_when_the_results_section_fails(monkeypatch):
+    D = load('daily_report')
+    m = recorded()
+    m['kd1m-tkin-dw0.9-t2-s1'] = fake(0.123456)
+    rows = [{'run': r, 'state': 'done', 'job': None, 'log': {}, 'log_mod': None, 'metrics': m[r.id], 'interrupted': []}
+            for r in R.RUNS.values() if r.id in m]
+    monkeypatch.setattr(D, 'gates', lambda: [])
+    monkeypatch.setattr(D, 'commits', lambda hours: [])
+    monkeypatch.setattr(D, 'results_html', lambda rows: 1 / 0)
+    page = D.build(rows, {}, '', dt.datetime.now(dt.timezone.utc), 24)
+    assert 'Not built' in page and '12.35%' not in page
+    assert '%.2f%% / ' % (100 * m['kd10m-tkin-dw0.9-t1-s2']['accuracy']) in page

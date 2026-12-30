@@ -335,9 +335,11 @@ def build(rows, jobs, kerr, now, hours, notes=''):
         cs = cells_of(rows)
         import report_figures as F
         held = F.held_run_ids(cs)       # test numbers of comparisons that may not be read yet
+    except Exception:           # noqa: BLE001  (unknown what may be read: hide every test number)
+        held = {row['run'].id for row in rows}
+    try:
         res_html = results_html(rows)
     except Exception as e:      # noqa: BLE001  (the run tables must come out even if the results section cannot)
-        held = {row['run'].id for row in rows}
         res_html = '<h2>Results</h2><p class="mute">Not built: %s</p>' % E(str(e)[:200])
     trs, done_trs = [], []
     for row in sorted(rows, key=lambda x: (['failed', 'running', 'queued', 'done', 'replaced', 'stopped'].index(x['state']), x['run'].id)):

@@ -118,12 +118,12 @@ def cells(metrics, registry=None):
 
 def held_run_ids(cs):
     """Run ids (KD runs and their baselines) whose test numbers must not be shown yet: members of a HOLD set that
-    is not complete. A baseline shared with a readable cell is not held."""
+    is not complete. Only a baseline that a readable cell also uses is exempt."""
     held, free = set(), set()
     for c in cs.values():
         for s in c['seeds'].values():
             (held if c['held'] else free).update((s['id'], s['baseline']))
-    return held - {s['baseline'] for c in cs.values() if not c['held'] for s in c['seeds'].values()}
+    return held - {s['baseline'] for c in cs.values() if c['readable'] for s in c['seeds'].values()}
 
 
 def mean(xs):

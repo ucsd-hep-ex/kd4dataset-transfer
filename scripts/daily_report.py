@@ -211,12 +211,18 @@ def pct(x, digits=2):
     return '%.*f%%' % (digits, 100 * x)
 
 
+def cells_of(rows):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import report_figures as F
+    return F.cells({row['run'].id: row['metrics'] for row in rows if row['metrics']})
+
+
 def results_html(rows):
     """Figures and result tables from the metrics already collected. Numbers appear only for comparisons that the
     prereg allows to be read (report_figures.cells); a failure to draw a figure does not stop the report."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import report_figures as F
-    cs = F.cells({row['run'].id: row['metrics'] for row in rows if row['metrics']})
+    cs = cells_of(rows)
     gains, comps, data = F.gain_rows(cs), F.comparison_rows(cs), F.figure_data(cs)
     figs = ''
     if data:
@@ -325,6 +331,14 @@ def build(rows, jobs, kerr, now, hours, notes=''):
     local = now.astimezone()
     kpis = [(count['running'], 'training'), (count['queued'], 'waiting for a GPU'), (count['done'], 'finished'),
             (count['failed'], 'failed'), ('%d' % a100, 'A100s requested by this project')]
+    try:
+        cs = cells_of(rows)
+        import report_figures as F
+        held = F.held_run_ids(cs)       # test numbers of comparisons that may not be read yet
+        res_html = results_html(rows)
+    except Exception as e:      # noqa: BLE001  (the run tables must come out even if the results section cannot)
+        held = {row['run'].id for row in rows}
+        res_html = '<h2>Results</h2><p class="mute">Not built: %s</p>' % E(str(e)[:200])
     trs, done_trs = [], []
     for row in sorted(rows, key=lambda x: (['failed', 'running', 'queued', 'done', 'replaced', 'stopped'].index(x['state']), x['run'].id)):
         r, lg, m, j = row['run'], row['log'], row['metrics'], row['job']
@@ -338,7 +352,8 @@ def build(rows, jobs, kerr, now, hours, notes=''):
                        E(r.id), E(r.group), row['state'], row['state'], E(where), prog,
                        '%.0f' % lg['speed'] if lg.get('speed') else '',
                        '%.2f%%' % (100 * lg['best_val']) if lg.get('best_val') is not None else '',
-                       '%.2f%% / %.3f' % (100 * m['accuracy'], m['auc']) if m else '',
+                       '<span class="mute">held until its set is complete</span>' if m and r.id in held
+                       else '%.2f%% / %.3f' % (100 * m['accuracy'], m['auc']) if m else '',
                        '%.1f h' % eta if eta is not None else ''))
     g_html = ''.join('<tr><td><code>%s</code></td><td>%s</td><td>%s</td><td class="st v-%s">%s</td></tr>' % (
         E(g[0]), E(g[1]), E(g[2]), g[3].split()[-1], E(g[3])) for g in gs)
@@ -356,7 +371,7 @@ def build(rows, jobs, kerr, now, hours, notes=''):
 %s
 %s
 <h2>Runs in progress</h2><div class="scroll"><table>%s<tbody>%s</tbody></table></div>
-<p class="mute">Jets/s is the last training epoch's <code>avg. speed</code>; "left" assumes that speed for the remaining epochs, without the test pass. Test numbers are rescored from <code>pred.root</code> (<code>metrics.json</code>).</p>
+<p class="mute">Jets/s is the last training epoch's <code>avg. speed</code>; "left" assumes that speed for the remaining epochs, without the test pass. Test numbers are rescored from <code>pred.root</code> (<code>metrics.json</code>); those of a comparison that the prereg reads only as a whole stay hidden until its last run has finished.</p>
 <h2>Gates (results/prereg/2026-12-23-gpu-plan.md)</h2><div class="scroll"><table><thead><tr><th>Step</th><th>Rule</th><th>Now</th><th>Verdict</th></tr></thead><tbody>%s</tbody></table></div>
 <h2>Finished and stopped runs</h2><div class="scroll"><table>%s<tbody>%s</tbody></table></div>
 <h2>Commits in the last %d hours</h2>%s
@@ -367,7 +382,7 @@ def build(rows, jobs, kerr, now, hours, notes=''):
                 for v, lab in kpis),
         '<div class="notes">%s</div>' % notes_html(notes) if notes.strip() else '',
         '<h2>Problems</h2><ul class="prob">%s</ul>' % ''.join('<li>%s</li>' % E(x) for x in probs) if probs else '',
-        results_html(rows), run_head, ''.join(trs) or '<tr><td colspan="8">Nothing is training or waiting.</td></tr>', g_html,
+        res_html, run_head, ''.join(trs) or '<tr><td colspan="8">Nothing is training or waiting.</td></tr>', g_html,
         run_head, ''.join(done_trs) or '<tr><td colspan="8">None yet.</td></tr>', hours,
         '<ul>%s</ul>' % ''.join('<li><code>%s</code> %s · %s</li>' % (E(h), E(d), E(s)) for h, d, s in cm) if cm
         else '<p class="mute">None.</p>',

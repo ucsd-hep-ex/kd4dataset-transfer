@@ -21,7 +21,7 @@ training_jets,group,teacher,distill_weight,temp,prereg_amendment,seeds,baseline_
 10M,kd10m,retired project teacher (17 features),0.9,1,5 to 7 (screen),1,73.662,73.815,+0.153,+0.153,1,+0.00054,no rule (1 seed)
 10M,kd10m,retired project teacher (17 features),0.9,2,5 to 7 (screen),1,73.662,73.745,+0.083,+0.083,1,-0.00129,no rule (1 seed)
 10M,kd10m,retired project teacher (17 features),0.9,4,5 to 7 (screen),1,73.662,73.527,-0.135,-0.135,0,-0.00561,no rule (1 seed)
-10M,kd10m-confirm,retired project teacher (17 features),0.9,1,7,2,73.607,73.801,+0.194,+0.216 +0.172,2,+0.00062,no rule (2 seeds)
+10M,kd10m-confirm,retired project teacher (17 features),0.9,1,7,2,73.607,73.801,+0.194,+0.216 +0.172,2,+0.00062,not established
 100M,kd100m-tkin,public ParT_kin.pt (7 features),0.9,1,12,1,,,,,,,0 of 3 KD runs finished (amendment 12: read when all four 100M runs have metrics)
 100M,kd100m-tkinpid,public ParT_kinpid.pt (13 features),0.9,1,12,1,,,,,,,0 of 3 KD runs finished (amendment 12: read when all four 100M runs have metrics)
 100M,kd100m-tfullpub,public ParT_full.pt (17 features),0.9,1,12,1,,,,,,,0 of 3 KD runs finished (amendment 12: read when all four 100M runs have metrics)

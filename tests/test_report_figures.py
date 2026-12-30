@@ -106,7 +106,11 @@ def test_screen_and_100m_are_held_until_all_runs_are_in():
     assert [d['size'] for d in F.figure_data(cs)] == ['1M', '10M']
     m['kd100m-tfullpub-dw0.9-t1-s1'] = fake(0.743)
     cs = F.cells(m)
-    assert all(r['readable'] and r['verdict'] == 'no rule (1 seed)' for r in F.gain_rows(cs) if r['size'] == '100M')
+    g100 = {r['group']: r for r in F.gain_rows(cs) if r['size'] == '100M'}
+    assert len(g100) == 3 and all(r['readable'] for r in g100.values())
+    assert g100['kd100m-tkin']['verdict'] == 'direction only (one seed): gain'              # +0.10 pp
+    assert g100['kd100m-tfullpub']['verdict'] == 'direction only (one seed): loss'          # -0.10 pp
+    assert g100['kd100m-tkinpid']['verdict'] == 'direction only (one seed): gain'
     comps = {c['name']: c for c in F.comparison_rows(cs)}
     assert comps['G100']['verdict'] == 'no difference visible with one seed'          # +0.05 pp
     assert comps['H100']['verdict'] == 'direction only (one seed): richer teacher worse'
@@ -131,5 +135,75 @@ def test_daily_report_page_has_results_and_hides_held_numbers(monkeypatch):
     assert '<h2>Results</h2>' in page and 'Teacher against teacher' in page
     assert '+2.423 pp' in page and '-0.196 pp' in page and 'no difference shown' in page
     results = page[page.index('<h2>Results</h2>'):page.index('<h2>Runs in progress</h2>')]
-    assert '12.35%' not in results and '12.346' not in results and 'amendment 13' in results     # the finished screen run is not read early
+    assert 'amendment 13' in results
+    assert '12.35%' not in page and '12.346' not in page       # the finished screen run is read nowhere on the page
+    assert 'held until its set is complete' in page
     assert page.count('<svg') == 4 and 'Figures not drawn' not in page
+
+
+def test_amendment_11_set_is_read_only_whole():
+    m = recorded()
+    m.pop(R.chosen('kd10m-tkinpid-dw0.9-t1-s1'))
+    cs = F.cells(m)
+    rows = {r['group']: r for r in F.gain_rows(cs) if r['size'] == '10M' and r['public']}
+    assert not rows['kd10m-tkin']['readable'] and 'amendment 11' in rows['kd10m-tkin']['verdict']
+    assert rows['kd10m-tfullpub']['readable']                    # read on its own under amendment 10
+    assert not any(c['readable'] for c in F.comparison_rows(cs) if c['name'] in ('G10', 'H10'))
+    held = F.held_run_ids(cs)
+    assert 'kd10m-tkin-dw0.9-t1-s2' in held and 'kd10m-tfullpub-dw0.9-t1-s2' not in held
+    assert R.chosen('base10m-dw0-s2') not in held                # shared with the readable kd10m-tfullpub cell
+
+
+def test_hold_by_a_missing_baseline_and_held_ids():
+    m = recorded()
+    for g in ('kd100m-tkin', 'kd100m-tkinpid', 'kd100m-tfullpub'):
+        m['%s-dw0.9-t1-s1' % g] = fake(0.745)
+    cs = F.cells(m)                                              # all three KD runs are in, the baseline is not
+    assert not any(r['readable'] for r in F.gain_rows(cs) if r['size'] == '100M')
+    m['base100m-dw0-s1'] = fake(0.744)
+    m.pop('kd100m-tkin-dw0.9-t1-s1')
+    held = F.held_run_ids(F.cells(m))
+    assert {'base100m-dw0-s1', 'kd100m-tfullpub-dw0.9-t1-s1'} <= held
+
+
+def test_thresholds_at_the_boundary():
+    assert 0.688 - 0.686 < 0.002                                 # the float error the tolerance is for
+    assert F.sign_rule([0.688 - 0.686] * 3, 3, 'pos', 'neg', 'none') == 'pos'
+    assert F.sign_rule([0.686 - 0.688] * 3, 3, 'pos', 'neg', 'none') == 'neg'
+    assert F.sign_rule([0.0019998] * 3, 3, 'pos', 'neg', 'none') == 'none'      # one test jet in 5M short
+    assert F.sign_rule([0.003, 0.003, -0.0000002], 3, 'pos', 'neg', 'none') == 'none'
+    assert F.sign_rule([0.003, 0.003], 2, 'pos', 'neg', 'none') == 'no rule (2 seeds)'
+    assert F.one_seed_reading(0.688 - 0.687, 'up', 'down') == 'direction only (one seed): up'
+    assert F.one_seed_reading(-0.0009998, 'up', 'down') == 'no difference visible with one seed'
+
+
+def test_two_seed_gate_of_kd10m_confirm():
+    row = next(r for r in F.gain_rows(F.cells(recorded())) if r['group'] == 'kd10m-confirm')
+    assert row['n'] == 2 and row['positive'] == 2 and round(100 * row['gain'], 3) == pytest.approx(0.194, abs=0.0011)
+    assert row['verdict'] == 'not established'
+
+
+def test_losses_stay_inside_the_gain_figure():
+    data = [{'size': '1M', 'seeds': [1, 2], 'base': [0.70, 0.70],
+             'arms': {'kin': [0.71, 0.712], 'kinpid': [0.69, 0.688], 'full': [0.701, 0.699]}}]
+    ax = F.fig_gain(data).axes[0]
+    lo, hi = ax.get_ylim()
+    assert lo < -1.2 and hi > 1.2
+    allneg = [{'size': '1M', 'seeds': [1], 'base': [0.70], 'arms': {'kin': [0.69], 'kinpid': [0.68], 'full': [0.695]}}]
+    lo, hi = F.fig_gain(allneg).axes[0].get_ylim()
+    assert lo < -2.0 and hi >= 0 and lo < hi
+
+
+def test_report_survives_a_figure_failure(monkeypatch):
+    D = load('daily_report')
+    m = recorded()
+    rows = [{'run': r, 'state': 'done', 'job': None, 'log': {}, 'log_mod': None, 'metrics': m[r.id], 'interrupted': []}
+            for r in R.RUNS.values() if r.id in m]
+    monkeypatch.setattr(D, 'gates', lambda: [])
+    monkeypatch.setattr(D, 'commits', lambda hours: [])
+    import sys
+    sys.path.insert(0, os.path.join(HERE, '..', 'scripts'))
+    import report_figures
+    monkeypatch.setattr(report_figures, 'FIGURES', (('gain_by_teacher', lambda data, theme: 1 / 0),))
+    page = D.build(rows, {}, '', dt.datetime.now(dt.timezone.utc), 24)
+    assert 'Figures not drawn' in page and '+2.423 pp' in page and '<h2>Finished and stopped runs</h2>' in page

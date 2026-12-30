@@ -23,9 +23,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kd4dataset_transfer import registry, runs as R  # noqa: E402,F401
 
 THRESHOLD = 0.002           # 0.2 pp, as a fraction
+ONE_SEED = 0.001            # amendment 12: below 0.1 pp "no difference visible with one seed"
+EPS = 1e-9                  # accuracies are multiples of 2e-7 (5M test jets); absorbs float error at a threshold
+TWO_SEED_RULE = ('kd10m-confirm',)   # amendment 7: both of 2 pairs positive and mean at least +0.2 pp (a resource gate)
+ONE_SEED_GROUPS = ('kd100m-tkin', 'kd100m-tkinpid', 'kd100m-tfullpub')     # amendment 12: one seed, no rule
 SKIP_GROUPS = ('smoke',)
 # groups that are read only together (prereg amendment): no numbers for any of them until all are complete
 HOLD = (
+    (('kd10m-tkin', 'kd10m-tkinpid'), 'amendment 11: read when all six runs have metrics'),
     (('kd100m-tkin', 'kd100m-tkinpid', 'kd100m-tfullpub'), 'amendment 12: read when all four 100M runs have metrics'),
     (('kd1m-tkin-hp', 'kd1m-tfullpub-hp'), 'amendment 13: read when all 18 screen runs have metrics'),
 )
@@ -111,20 +116,37 @@ def cells(metrics, registry=None):
     return out
 
 
+def held_run_ids(cs):
+    """Run ids (KD runs and their baselines) whose test numbers must not be shown yet: members of a HOLD set that
+    is not complete. A baseline shared with a readable cell is not held."""
+    held, free = set(), set()
+    for c in cs.values():
+        for s in c['seeds'].values():
+            (held if c['held'] else free).update((s['id'], s['baseline']))
+    return held - {s['baseline'] for c in cs.values() if not c['held'] for s in c['seeds'].values()}
+
+
 def mean(xs):
     return sum(xs) / len(xs)
 
 
-def sign_rule(diffs, n_registered, pos, neg, neither):
-    """The written rule: all of one sign and |mean| >= 0.2 pp. No rule with fewer than 3 registered seeds."""
-    if n_registered < 3:
+def sign_rule(diffs, n_registered, pos, neg, neither, min_seeds=3):
+    """The written rule: all of one sign and |mean| >= 0.2 pp. No rule with fewer than `min_seeds` registered seeds."""
+    if n_registered < min_seeds:
         return 'no rule (%d seed%s)' % (n_registered, 's' * (n_registered != 1))
     m = mean(diffs)
-    if all(d > 0 for d in diffs) and m >= THRESHOLD:
+    if all(d > 0 for d in diffs) and m >= THRESHOLD - EPS:
         return pos
-    if all(d < 0 for d in diffs) and m <= -THRESHOLD:
+    if all(d < 0 for d in diffs) and m <= -THRESHOLD + EPS:
         return neg
     return neither
+
+
+def one_seed_reading(d, up, down):
+    """Amendment 12: one pair cannot meet a rule. Below 0.1 pp nothing is visible; from 0.1 pp a direction only."""
+    if abs(d) < ONE_SEED - EPS:
+        return 'no difference visible with one seed'
+    return 'direction only (one seed): %s' % (up if d > 0 else down)
 
 
 def gain_rows(cs):
@@ -143,7 +165,9 @@ def gain_rows(cs):
             row.update(acc=mean([s['acc'] for s in ss]), base_acc=mean([s['base_acc'] for s in ss]), gains=gains,
                        gain=mean(gains), positive=sum(g > 0 for g in gains),
                        auc_gain=mean([s['auc'] - s['base_auc'] for s in ss]),
-                       verdict=sign_rule(gains, c['n'], 'helps', 'hurts', 'not established'))
+                       verdict=one_seed_reading(gains[0], 'gain', 'loss') if c['group'] in ONE_SEED_GROUPS and c['n'] == 1
+                       else sign_rule(gains, c['n'], 'helps', 'hurts', 'not established',
+                                      min_seeds=2 if c['group'] in TWO_SEED_RULE else 3))
         else:
             row['verdict'] = c['held'] or '%d of %d finished' % (c['finished'], c['n'])
         rows.append(row)
@@ -165,8 +189,7 @@ def comparison_rows(cs):
                 d = [a['seeds'][s]['acc'] - b['seeds'][s]['acc'] for s in seeds]
                 row.update(diffs=d, diff=mean(d), auc_diff=mean([a['seeds'][s]['auc'] - b['seeds'][s]['auc'] for s in seeds]))
                 if len(seeds) == 1:     # amendment 12: one seed, no rule
-                    row['verdict'] = ('no difference visible with one seed' if abs(d[0]) < 0.001 else
-                                      'direction only (one seed): richer teacher %s' % ('better' if d[0] > 0 else 'worse'))
+                    row['verdict'] = one_seed_reading(d[0], 'richer teacher better', 'richer teacher worse')
                 else:
                     row['verdict'] = sign_rule(d, len(seeds), 'richer teacher better', 'richer teacher worse', 'no difference shown')
             else:
@@ -229,7 +252,9 @@ def fig_gain(data, theme='light'):
         ax.set_xticks(range(len(FIG_ARMS)))
         ax.set_xticklabels([lab.replace(' teacher', '\nteacher') for _, _, lab in FIG_ARMS], color=t['ink'])
         ax.set_xlim(-0.6, len(FIG_ARMS) - 0.4)
-        ax.set_ylim(0, 1.16 * max(100 * (a - b) for k in d['arms'] for a, b in zip(d['arms'][k], d['base'])))
+        allg = [100 * (a - b) for k in d['arms'] for a, b in zip(d['arms'][k], d['base'])]
+        span = max(max(allg), 0) - min(min(allg), 0)        # zero is always in view; losses are drawn below it
+        ax.set_ylim(min(min(allg), 0) - (0.06 * span if min(allg) < 0 else 0), max(max(allg), 0) + 0.16 * span)
         ax.grid(axis='y', lw=0.6)
         ax.set_axisbelow(True)
         ax.tick_params(length=0)

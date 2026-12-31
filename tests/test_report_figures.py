@@ -179,11 +179,17 @@ def test_amendment_11_set_is_read_only_whole():
 
 def test_hold_by_a_missing_baseline_and_held_ids():
     m = recorded()
-    for g in ('kd100m-tkin', 'kd100m-tkinpid', 'kd100m-tfullpub'):
-        m['%s-dw0.9-t1-s1' % g] = fake(0.745)
-    cs = F.cells(m)                                              # all three KD runs are in, the baseline is not
+    for s in (1, 2, 3):
+        m['base100m-dw0-s%d' % s] = fake(0.744)
+        for g in ('kd100m-tkin', 'kd100m-tkinpid', 'kd100m-tfullpub'):
+            m['%s-dw0.9-t1-s%d' % (g, s)] = fake(0.745)
+    assert all(r['readable'] for r in F.gain_rows(F.cells(m)) if r['size'] == '100M')
+    base = m.pop('base100m-dw0-s2')
+    cs = F.cells(m)                                              # all nine KD runs are in, one baseline is not
     assert not any(r['readable'] for r in F.gain_rows(cs) if r['size'] == '100M')
-    m['base100m-dw0-s1'] = fake(0.744)
+    assert not any(c['readable'] for c in F.comparison_rows(cs) if c['name'] in ('G100', 'H100'))
+    m['base100m-dw0-s2'] = base
+    assert all(r['readable'] for r in F.gain_rows(F.cells(m)) if r['size'] == '100M')
     m.pop('kd100m-tkin-dw0.9-t1-s1')
     held = F.held_run_ids(F.cells(m))
     assert {'base100m-dw0-s1', 'kd100m-tfullpub-dw0.9-t1-s1'} <= held

@@ -329,6 +329,9 @@ Consequence for the plan: the first gate of the GPU plan is met, so `kd1m` is wo
   execute differently (fine-tuning and resume code added since).
   Read at 01:10Z on 2026-12-31 with all 18 runs in (`results/findings.md`, section of 2026-12-30): the kin
   teacher is better at all three settings, so the ordering holds across the screened settings.
+- 2026-12-31 15:30Z: all four 100M runs finished and were read together (amendment 12; `results/findings.md`,
+  section of 2026-12-31). No KD gain and no teacher difference is visible with one seed. Open for the owner:
+  whether to add 100M seeds.
 - 2026-12-29 12:40Z: `kd100m-tkin-dw0.9-t1-s1` made no progress for 85 minutes after starting on
   `ren-gp-argo-01.madren.org` (volume reads under 1 MB/s from that node, 62 MB/s from a healthy one). With the
   owner's OK its Job was deleted and re-created with the same command plus a nodeAffinity that excludes this

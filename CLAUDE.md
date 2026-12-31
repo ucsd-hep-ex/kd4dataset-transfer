@@ -68,6 +68,9 @@ Distillation for Dataset Transfer".
   -1.979 pp at `T=2`, -2.081 pp at `T=4`, -0.923 pp at `dw=0.5` (reference -1.840 pp), each 3 of 3: the ordering
   holds across the screened settings. Gap larger at `T=4`, smaller at `dw=0.5` (the kin arm loses 1.05 pp there;
   the full arm shows no change at any setting). The "noise" reading fits, the "too sharp" reading does not.
+- 2026-12-31 15:30Z: 100M teacher comparison read (amendment 12, one seed, `results/teachers100m.json`): baseline
+  74.544%; gains kin -0.064 pp, 13-feature -0.009 pp, full +0.014 pp; full minus kin +0.078 pp. Every difference
+  is below 0.1 pp: no difference visible with one seed. No A100 run is left. More 100M seeds are the owner's call.
 - 2026-12-30 03:05Z (owner: "submit on other gpu types"): `smoke-top-ft-kin-s1` waited 51 h for an L40, so copies
   `-gpu` (3090/A10/4090) and `-a6000` were submitted. The A6000 copy ran and counts (`CHOSEN`); the two unstarted jobs
   were deleted. Smoke passed: 233 backbone tensors loaded strictly, 2 short epochs, `metrics.json` written (86.89%

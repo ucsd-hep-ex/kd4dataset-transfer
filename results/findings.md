@@ -630,3 +630,39 @@ Descriptive, no rule:
   accuracy stays within 0.06 pp; the kin arm's AUC rises slightly (0.96393, 0.96434, 0.96444).
 - Limits: one checkpoint per teacher, three seeds, three settings chosen after seeing the c0 result, 1M jets
   only. The screen does not separate the readings from each other (see the amendment).
+
+## 2026-12-31: the teacher comparison at 100M jets (prereg amendment 12, one seed)
+
+Source: `results/teachers100m.json` (`runs results base100m kd100m-tkin kd100m-tkinpid kd100m-tfullpub`, read at
+15:30Z on 2026-12-31 when all four runs had metrics). All 1,000 training files, 50 epochs of 10.24M jets, seed 1,
+A100s, KD at `dw=0.9, T=1`, test accuracy on the 5M test jets.
+
+| run | test accuracy | AUC | against `base100m-dw0-s1` |
+|---|---|---|---|
+| `base100m-dw0-s1` (labels only) | 74.544% | 0.96551 | |
+| `kd100m-tkin` (`ParT_kin.pt`, 7 features) | 74.480% | 0.96544 | -0.064 pp |
+| `kd100m-tkinpid` (`ParT_kinpid.pt`, 13 features) | 74.535% | 0.96554 | -0.009 pp |
+| `kd100m-tfullpub` (`ParT_full.pt`, 17 features) | 74.558% | 0.96556 | +0.014 pp |
+
+Reading by amendment 12 (one seed, no rule; below 0.1 pp is "no difference visible with one seed"):
+- All three gains are below 0.1 pp in absolute value: no difference visible with one seed. KD from any of the
+  three public teachers shows no gain at 100M jets.
+- G100 (13-feature minus kin) = +0.055 pp, H100 (full minus kin) = +0.078 pp (AUC +0.00010, +0.00013): no
+  difference visible with one seed. The sign is the reverse of 1M and 10M (the kin arm is the lowest of the
+  four), but every difference is of the size of the baseline's seed-to-seed spread at 10M (0.067 pp), so no
+  direction is reported.
+- Sanity reference: the baseline is 0.003 pp below the public `ParT_kin.pt` (74.547%) on the same jets, well
+  inside the 0.5 pp allowed, so nothing had to be looked for.
+- Resumes (`resumes.log`): the baseline, kin and 13-feature runs each have one attempt, from scratch. The full
+  run has one resume, at 22:37Z on 2026-12-30 from epoch 40, after its pod was lost. Its kept epoch is 45
+  (validation 74.692%), trained after the resume; no epoch before the resume beats it (best 74.579% at epoch
+  38), so no rescoring was needed. Both attempts logged the teacher as loaded strictly.
+
+What it adds, with the limits of one seed and one checkpoint per teacher:
+- Full minus kin was -1.836 pp at 1M and -0.348 pp at 10M; at 100M it is +0.078 pp, not distinguishable from
+  zero. The gap between teachers closes as the student gets more data, as the "noise on the targets" reading
+  predicts. Whether it turns positive cannot be said from one seed.
+- The kin arm at 100M is self-distillation (same architecture, inputs and data as its teacher), and it gives
+  nothing: with all the data the student already reaches its teacher's accuracy from labels alone.
+- Establishing a sign for H100 needs more seeds, at about 1.5 to 2 A100-days per run. That is the owner's
+  decision.

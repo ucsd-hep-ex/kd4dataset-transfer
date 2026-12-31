@@ -588,3 +588,45 @@ Reading, with the limits written in the amendment:
 - The kin-taught student reaches 74.19%, 0.35 pp below its teacher (74.547%); the baseline is 0.92 pp below it.
 - One checkpoint per teacher, one KD setting not retuned per teacher, three seeds. The kin and 13-feature
   teachers saw all 100M training jets, so their gain mixes "more data behind the targets" with "soft targets".
+
+## 2026-12-30: KD setting screen at 1M jets, matched for two teachers (prereg amendment 13)
+
+Source: `results/kd1m_hp_screen.json` (`runs results kd1m-tkin-hp kd1m-tfullpub-hp`, read at 01:10Z on
+2026-12-31 when all 18 runs had metrics). 1M training jets, 30 epochs, generic GPUs, test accuracy on the 5M
+test jets. Baselines: `kd1m-dw0-t1-s1-a100` 71.548%, `kd1m-dw0-t1-s2-a100` 71.456%, `kd1m-dw0-t1-s3` 71.426%.
+The reference setting c0 = (`dw=0.9, T=1`) is seeds 1 to 3 of the finished `kd1m-tkin` and `kd1m-tfullpub`.
+Every log names the intended public checkpoint and shows one start; no run has an `.interrupted-*` folder
+(`kd1m-tkin-dw0.9-t2-s2` was evicted once and started again from scratch).
+
+Mean test accuracy and mean gain over the paired baseline, seeds 1 to 3:
+
+| setting | `ParT_kin.pt` student | gain | `ParT_full.pt` student | gain | H_c per seed (full minus kin) | mean H_c |
+|---|---|---|---|---|---|---|
+| `dw=0.9, T=1` (c0) | 73.902% | +2.425 pp | 72.062% | +0.585 pp | -1.757 / -1.970 / -1.791 pp | -1.840 pp |
+| `dw=0.9, T=2` | 74.038% | +2.561 pp | 72.060% | +0.583 pp | -1.885 / -2.058 / -1.992 pp | -1.979 pp |
+| `dw=0.9, T=4` | 74.085% | +2.608 pp | 72.004% | +0.527 pp | -2.045 / -2.115 / -2.082 pp | -2.081 pp |
+| `dw=0.5, T=1` | 72.847% | +1.370 pp | 71.925% | +0.448 pp | -0.841 / -0.945 / -0.981 pp | -0.923 pp |
+
+Verdicts by the rules of amendment 13:
+- H_c: "fewer-feature teacher better" at all three screened settings (3 of 3 seeds negative, means -1.979,
+  -2.081 and -0.923 pp). Overall statement: the ordering holds across the screened settings.
+- D_c = H_c minus H_c0, same seed. `T=2`: -0.128 / -0.088 / -0.201 pp, mean -0.139 pp: no change of the gap
+  shown. `T=4`: -0.288 / -0.144 / -0.291 pp, mean -0.241 pp: the gap is larger. `dw=0.5`: +0.916 / +1.025 /
+  +0.810 pp, mean +0.917 pp: the gap is smaller.
+- Each arm against c0, same seed. Kin arm: `T=2` +0.137 pp and `T=4` +0.183 pp, positive at all seeds but below
+  0.2 pp: no change shown; `dw=0.5` -1.054 pp: gains less. Full arm: `T=2` -0.002 pp, `T=4` -0.058 pp, `dw=0.5`
+  -0.137 pp: no change shown at any setting.
+
+The two readings (recorded as "fits" or "does not fit", not as a test between them):
+- "The part of the targets that kinematics cannot predict acts as noise": fits. H_c stays "fewer-feature teacher
+  better" at all three settings, and the full arm does not gain more at `dw=0.5`.
+- "The full teacher is too sharp at T=1 and softening repairs it": does not fit. The gap shows no change at
+  `T=2` and is larger at `T=4`, and the full arm shows no change at either temperature.
+
+Descriptive, no rule:
+- The gap is smaller at `dw=0.5` because the kin arm loses 1.05 pp with less weight on its teacher, not because
+  the full arm improves (it moves by -0.14 pp).
+- The full arm's AUC falls as the temperature rises (means 0.95871, 0.95683, 0.94950 at `T=1, 2, 4`) while its
+  accuracy stays within 0.06 pp; the kin arm's AUC rises slightly (0.96393, 0.96434, 0.96444).
+- Limits: one checkpoint per teacher, three seeds, three settings chosen after seeing the c0 result, 1M jets
+  only. The screen does not separate the readings from each other (see the amendment).

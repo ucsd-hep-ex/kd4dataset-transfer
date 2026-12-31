@@ -64,6 +64,10 @@ Distillation for Dataset Transfer".
   13-feature +0.371 pp, full +0.219 pp, each 3 of 3. Full minus kin -0.348 pp (more-feature teacher worse by the
   rule); 13-feature minus kin -0.196 pp (3 of 3 negative, misses the -0.2 pp threshold: no difference shown).
   Same order as at 1M at every seed.
+- 2026-12-31 01:10Z: KD setting screen read (amendment 13, `results/kd1m_hp_screen.json`): full minus kin is
+  -1.979 pp at `T=2`, -2.081 pp at `T=4`, -0.923 pp at `dw=0.5` (reference -1.840 pp), each 3 of 3: the ordering
+  holds across the screened settings. Gap larger at `T=4`, smaller at `dw=0.5` (the kin arm loses 1.05 pp there;
+  the full arm shows no change at any setting). The "noise" reading fits, the "too sharp" reading does not.
 - 2026-12-30 03:05Z (owner: "submit on other gpu types"): `smoke-top-ft-kin-s1` waited 51 h for an L40, so copies
   `-gpu` (3090/A10/4090) and `-a6000` were submitted. The A6000 copy ran and counts (`CHOSEN`); the two unstarted jobs
   were deleted. Smoke passed: 233 backbone tensors loaded strictly, 2 short epochs, `metrics.json` written (86.89%

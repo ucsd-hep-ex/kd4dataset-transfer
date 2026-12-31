@@ -26,18 +26,18 @@ THRESHOLD = 0.002           # 0.2 pp, as a fraction
 ONE_SEED = 0.001            # amendment 12: below 0.1 pp "no difference visible with one seed"
 EPS = 1e-9                  # accuracies are multiples of 2e-7 (5M test jets); absorbs float error at a threshold
 TWO_SEED_RULE = ('kd10m-confirm',)   # amendment 7: both of 2 pairs positive and mean at least +0.2 pp (a resource gate)
-ONE_SEED_GROUPS = ('kd100m-tkin', 'kd100m-tkinpid', 'kd100m-tfullpub')     # amendment 12: one seed, no rule
+ONE_SEED_GROUPS = ('kd100m-tkin', 'kd100m-tkinpid', 'kd100m-tfullpub')     # amendment 12: no rule for a one-seed cell
 SKIP_GROUPS = ('smoke',)
 # groups that are read only together (prereg amendment): no numbers for any of them until all are complete
 HOLD = (
     (('kd10m-tkin', 'kd10m-tkinpid'), 'amendment 11: read when all six runs have metrics'),
-    (('kd100m-tkin', 'kd100m-tkinpid', 'kd100m-tfullpub'), 'amendment 12: read when all four 100M runs have metrics'),
+    (('kd100m-tkin', 'kd100m-tkinpid', 'kd100m-tfullpub'), 'amendments 12 and 14: read when all twelve 100M runs have metrics'),
     (('kd1m-tkin-hp', 'kd1m-tfullpub-hp'), 'amendment 13: read when all 18 screen runs have metrics'),
 )
 PREREG = {'kd1m': 'main text', 'kd1m-t1m': '5 (exploratory control)', 'kd10m': '5 to 7 (screen)', 'kd10m-confirm': '7',
           'kd1m-tkin': '8', 'ls1m': '8', 'kd1m-tk1m': '9', 'kd1m-tkinpid': '9', 'kd1m-tfullpub': '9',
-          'kd10m-tfullpub': '10', 'kd10m-tkin': '11', 'kd10m-tkinpid': '11', 'kd100m-tkin': '12',
-          'kd100m-tkinpid': '12', 'kd100m-tfullpub': '12', 'kd1m-tkin-hp': '13', 'kd1m-tfullpub-hp': '13'}
+          'kd10m-tfullpub': '10', 'kd10m-tkin': '11', 'kd10m-tkinpid': '11', 'kd100m-tkin': '12, 14',
+          'kd100m-tkinpid': '12, 14', 'kd100m-tfullpub': '12, 14', 'kd1m-tkin-hp': '13', 'kd1m-tfullpub-hp': '13'}
 # teacher against teacher: (name, group with more teacher features, group with fewer, settings, amendment)
 BASE_SETTING = ((0.9, 1),)
 SCREEN_SETTINGS = ((0.9, 2), (0.9, 4), (0.5, 1))
@@ -47,8 +47,8 @@ COMPARISONS = (
     ('H', 'kd1m-tfullpub', 'kd1m-tkin', BASE_SETTING, '9'),
     ('G10', 'kd10m-tkinpid', 'kd10m-tkin', BASE_SETTING, '11'),
     ('H10', 'kd10m-tfullpub', 'kd10m-tkin', BASE_SETTING, '11'),
-    ('G100', 'kd100m-tkinpid', 'kd100m-tkin', BASE_SETTING, '12'),
-    ('H100', 'kd100m-tfullpub', 'kd100m-tkin', BASE_SETTING, '12'),
+    ('G100', 'kd100m-tkinpid', 'kd100m-tkin', BASE_SETTING, '12, 14'),
+    ('H100', 'kd100m-tfullpub', 'kd100m-tkin', BASE_SETTING, '12, 14'),
     ('H_c', 'kd1m-tfullpub-hp', 'kd1m-tkin-hp', SCREEN_SETTINGS, '13'),
 )
 # the headline figure: public teachers at dw=0.9, T=1, by training-set size

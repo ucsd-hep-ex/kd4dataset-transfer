@@ -23,8 +23,12 @@ def load(name):
 F = load('report_figures')
 
 
-def recorded():
-    """Metrics by run id from the result files in results/ (a baseline's accuracy from the stored difference)."""
+SCREEN = ('kd1m-tkin-hp', 'kd1m-tfullpub-hp')
+
+
+def recorded(without=()):
+    """Metrics by run id from the result files in results/ (a baseline's accuracy from the stored difference).
+    `without`: groups to leave out, to rebuild the state before their set was read."""
     out = {}
     for path in sorted(glob.glob(os.path.join(HERE, '..', 'results', '*.json'))):
         rows = json.load(open(path))
@@ -32,7 +36,7 @@ def recorded():
             continue
         for row in rows:
             m = row.get('metrics')
-            if not m:
+            if not m or row['group'] in without:
                 continue
             out[row['id']] = m
             if 'diff_accuracy' in row:
@@ -83,7 +87,7 @@ def test_incomplete_cell_shows_no_numbers():
 
 
 def test_screen_and_100m_are_held_until_all_runs_are_in():
-    m = recorded()
+    m = recorded(without=SCREEN + ('kd100m-tkin', 'kd100m-tkinpid', 'kd100m-tfullpub'))
     hp = [r for r in R.RUNS.values() if r.group in ('kd1m-tkin-hp', 'kd1m-tfullpub-hp')]
     assert len(hp) == 18
     for r in hp[:-1]:           # 17 of 18, among them complete (dw, T) cells
@@ -98,14 +102,15 @@ def test_screen_and_100m_are_held_until_all_runs_are_in():
     assert all(r['readable'] and r['n'] == 3 for r in rows)     # settings are never pooled: 6 cells of 3 seeds
     assert len([c for c in F.comparison_rows(cs) if c['name'] == 'H_c' and c['readable']]) == 3
 
+    one_seed = {k: v for k, v in R.RUNS.items() if not k.startswith(('base100m', 'kd100m')) or k.endswith('-s1')}
     m['kd100m-tkin-dw0.9-t1-s1'] = fake(0.745)
     m['kd100m-tkinpid-dw0.9-t1-s1'] = fake(0.7455)
     m['base100m-dw0-s1'] = fake(0.744)
-    cs = F.cells(m)             # the full-feature arm is missing: nothing of 100M is shown
+    cs = F.cells(m, one_seed)   # the full-feature arm is missing: nothing of 100M is shown
     assert not any(r['readable'] for r in F.gain_rows(cs) if r['size'] == '100M')
     assert [d['size'] for d in F.figure_data(cs)] == ['1M', '10M']
     m['kd100m-tfullpub-dw0.9-t1-s1'] = fake(0.743)
-    cs = F.cells(m)
+    cs = F.cells(m, one_seed)   # amendment 12 as it was read: a registry with seed 1 only
     g100 = {r['group']: r for r in F.gain_rows(cs) if r['size'] == '100M'}
     assert len(g100) == 3 and all(r['readable'] for r in g100.values())
     assert g100['kd100m-tkin']['verdict'] == 'direction only (one seed): gain'              # +0.10 pp
@@ -116,6 +121,24 @@ def test_screen_and_100m_are_held_until_all_runs_are_in():
     assert comps['H100']['verdict'] == 'direction only (one seed): richer teacher worse'
     assert [d['size'] for d in F.figure_data(cs)] == ['1M', '10M', '100M']
 
+    # amendment 14: with seeds 2 and 3 registered, the 100M numbers are held again until all twelve runs are in
+    cs = F.cells(m)
+    rows = [r for r in F.gain_rows(cs) if r['size'] == '100M']
+    assert len(rows) == 3 and not any(r['readable'] for r in rows)
+    assert all('3 of 9' in r['verdict'] and 'amendments 12 and 14' in r['verdict'] for r in rows)
+    assert {'base100m-dw0-s1', 'kd100m-tkin-dw0.9-t1-s1'} <= F.held_run_ids(cs)
+    for s in (2, 3):
+        m['base100m-dw0-s%d' % s] = fake(0.744)
+        for g, a in (('kd100m-tkin', 0.745), ('kd100m-tkinpid', 0.7455), ('kd100m-tfullpub', 0.748)):
+            m['%s-dw0.9-t1-s%d' % (g, s)] = fake(a)
+    cs = F.cells(m)
+    g100 = {r['group']: r for r in F.gain_rows(cs) if r['size'] == '100M'}
+    assert all(r['readable'] and r['n'] == 3 for r in g100.values())
+    assert g100['kd100m-tkinpid']['verdict'] == 'not established'      # +0.15 pp at 3 of 3: below the threshold
+    assert g100['kd100m-tfullpub']['verdict'] == 'not established'     # -0.1, +0.4, +0.4 pp: mixed signs
+    comps = {c['name']: c for c in F.comparison_rows(cs)}
+    assert comps['G100']['verdict'] == 'no difference shown' and len(comps['H100']['diffs']) == 3
+
 
 def test_retired_teacher_is_labelled_and_kept_out_of_the_figure():
     rows = {r['group']: r for r in F.gain_rows(F.cells(recorded()))}
@@ -125,7 +148,7 @@ def test_retired_teacher_is_labelled_and_kept_out_of_the_figure():
 
 def test_daily_report_page_has_results_and_hides_held_numbers(monkeypatch):
     D = load('daily_report')
-    m = recorded()
+    m = recorded(without=SCREEN)
     m['kd1m-tkin-dw0.9-t2-s1'] = fake(0.123456)
     rows = [{'run': r, 'state': 'done', 'job': None, 'log': {}, 'log_mod': None, 'metrics': m[r.id], 'interrupted': []}
             for r in R.RUNS.values() if r.id in m]
@@ -216,7 +239,7 @@ def test_a_baseline_is_exempt_from_a_hold_only_through_a_readable_cell():
 
 def test_run_tables_keep_readable_numbers_when_the_results_section_fails(monkeypatch):
     D = load('daily_report')
-    m = recorded()
+    m = recorded(without=SCREEN)
     m['kd1m-tkin-dw0.9-t2-s1'] = fake(0.123456)
     rows = [{'run': r, 'state': 'done', 'job': None, 'log': {}, 'log_mod': None, 'metrics': m[r.id], 'interrupted': []}
             for r in R.RUNS.values() if r.id in m]

@@ -330,8 +330,12 @@ Consequence for the plan: the first gate of the GPU plan is met, so `kd1m` is wo
   Read at 01:10Z on 2026-12-31 with all 18 runs in (`results/findings.md`, section of 2026-12-30): the kin
   teacher is better at all three settings, so the ordering holds across the screened settings.
 - 2026-12-31 15:30Z: all four 100M runs finished and were read together (amendment 12; `results/findings.md`,
-  section of 2026-12-31). No KD gain and no teacher difference is visible with one seed. Open for the owner:
-  whether to add 100M seeds.
+  section of 2026-12-31). No KD gain and no teacher difference is visible with one seed.
+- 2026-12-31 17:10Z: the owner asked for two more 100M seeds. Prereg amendment 14 and 8 registry entries
+  (`base100m-dw0-s2/s3`, seeds 2 and 3 of the three `kd100m-*` groups), Codex read before the push (no registry
+  or gating defect; wording and one test tightened on its advice). Not yet submitted: the namespace quota was at
+  25 of 26 A100s. Each run is submitted once with `runs manifest <id> --out queue/ --gpu a100` when that leaves
+  at least 2 A100s of the quota free; the status page's run list is already re-exported for these ids.
 - 2026-12-29 12:40Z: `kd100m-tkin-dw0.9-t1-s1` made no progress for 85 minutes after starting on
   `ren-gp-argo-01.madren.org` (volume reads under 1 MB/s from that node, 62 MB/s from a healthy one). With the
   owner's OK its Job was deleted and re-created with the same command plus a nodeAffinity that excludes this

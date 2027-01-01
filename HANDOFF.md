@@ -337,6 +337,11 @@ Consequence for the plan: the first gate of the GPU plan is met, so `kd1m` is wo
   25 of 26 A100s. Each run is submitted once with `runs manifest <id> --out queue/ --gpu a100` when that leaves
   at least 2 A100s of the quota free; the status page's run list is already re-exported for these ids.
   First submission: `base100m-dw0-s2` at 2027-01-01 01:30Z (namespace at 23 of 26 before it); the other 7 wait.
+  `kd100m-tkin-dw0.9-t1-s2` was submitted about 02:30Z, landed on `ren-gp-argo-01.madren.org` and stalled as its
+  seed-1 copy did: `train.log` unchanged from 02:55Z (start-up lines only, no epoch), volume reads at 86 kB/s, GPU
+  at 0%. Under the standing approval its Job was deleted and re-created at 03:56Z, unchanged except for a
+  nodeAffinity excluding that node. No training had happened, so nothing is lost; the run restarts from scratch
+  and its folder's first attempt is kept as `.interrupted-*`. Later submissions carry the same nodeAffinity.
 - 2026-12-29 12:40Z: `kd100m-tkin-dw0.9-t1-s1` made no progress for 85 minutes after starting on
   `ren-gp-argo-01.madren.org` (volume reads under 1 MB/s from that node, 62 MB/s from a healthy one). With the
   owner's OK its Job was deleted and re-created with the same command plus a nodeAffinity that excludes this

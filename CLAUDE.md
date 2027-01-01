@@ -72,7 +72,7 @@ Distillation for Dataset Transfer".
   74.544%; gains kin -0.064 pp, 13-feature -0.009 pp, full +0.014 pp; full minus kin +0.078 pp. Every difference
   is below 0.1 pp: no difference visible with one seed.
 - 2026-12-31 17:10Z (owner: "yes" to two more 100M seeds): prereg amendment 14, seeds 2 and 3 of the four 100M
-  runs registered (8 runs). None submitted yet: the namespace was at 25 of 26 A100s. Submit seed 2 first, then
+  runs registered (8 runs). `base100m-dw0-s2` was submitted 2027-01-01 01:30Z; the other 7 wait for quota. Submit seed 2 first, then
   seed 3, keeping 2 A100s of the quota free. Read only when all 8 have metrics, with the three-seed rule.
 - 2026-12-30 03:05Z (owner: "submit on other gpu types"): `smoke-top-ft-kin-s1` waited 51 h for an L40, so copies
   `-gpu` (3090/A10/4090) and `-a6000` were submitted. The A6000 copy ran and counts (`CHOSEN`); the two unstarted jobs

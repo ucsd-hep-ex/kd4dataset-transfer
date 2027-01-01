@@ -336,6 +336,7 @@ Consequence for the plan: the first gate of the GPU plan is met, so `kd1m` is wo
   or gating defect; wording and one test tightened on its advice). Not yet submitted: the namespace quota was at
   25 of 26 A100s. Each run is submitted once with `runs manifest <id> --out queue/ --gpu a100` when that leaves
   at least 2 A100s of the quota free; the status page's run list is already re-exported for these ids.
+  First submission: `base100m-dw0-s2` at 2027-01-01 01:30Z (namespace at 23 of 26 before it); the other 7 wait.
 - 2026-12-29 12:40Z: `kd100m-tkin-dw0.9-t1-s1` made no progress for 85 minutes after starting on
   `ren-gp-argo-01.madren.org` (volume reads under 1 MB/s from that node, 62 MB/s from a healthy one). With the
   owner's OK its Job was deleted and re-created with the same command plus a nodeAffinity that excludes this
